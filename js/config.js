@@ -4,6 +4,6 @@
 // فقط کلید anon (public) را اینجا قرار دهید. هرگز service_role را ننویسید.
 
 window.SHADVAN_CONFIG = {
-  SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
-  SUPABASE_ANON_KEY: 'YOUR-ANON-PUBLIC-KEY',
+  SUPABASE_URL: 'sb_publishable_Ue6uEwhlu7wbnA8WzdgWZw_GaAEh8Uj',
+  SUPABASE_ANON_KEY: 'https://jykejkvyidhmlwsxcmvg.supabase.co',
 };
