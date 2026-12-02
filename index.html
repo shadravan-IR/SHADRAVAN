@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>شادروان | یادی ماندگار، دعایی از دل</title>
+  <meta name="description" content="شادروان؛ سامانه یادبود درگذشتگان برای ثبت صلوات، فاتحه، قرآن و دعا." />
+  <meta name="theme-color" content="#0b0d14" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="container">
+      <a class="brand" href="#/" aria-label="خانه شادروان">
+        <span class="brand-mark">ش</span>
+        <span>
+          <span class="brand-name">شادروان</span>
+          <span class="brand-slogan">یادی ماندگار، دعایی از دل</span>
+        </span>
+      </a>
+      <button class="menu-btn" id="menuBtn" aria-label="باز کردن منو" aria-expanded="false">
+        <span></span>
+      </button>
+    </div>
+  </header>
+
+  <div class="drawer-backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <strong>منوی شادروان</strong>
+      <button class="btn btn-small" id="closeMenu">بستن</button>
+    </div>
+    <nav id="drawerNav">
+      <a href="#/" data-route="home">خانه</a>
+      <a href="#/register" data-route="register">ثبت یادبود متوفی</a>
+      <a href="#/search" data-route="search">جستجوی متوفیان</a>
+      <a href="#/anniversaries" data-route="anniversaries">سالگرد درگذشتگان</a>
+      <a href="#/worship" data-route="worship">اعمال عبادی</a>
+      <a href="#/support" data-route="support">حمایت مالی</a>
+      <a href="#/about" data-route="about">درباره ما</a>
+      <a href="#/guide" data-route="guide">راهنمای استفاده</a>
+      <a href="#/contact" data-route="contact">تماس با ما</a>
+      <a href="#/admin" data-route="admin">پنل مدیریت</a>
+    </nav>
+  </aside>
+
+  <main id="app" class="container" tabindex="-1">
+    <div class="loader" aria-label="در حال بارگذاری"></div>
+  </main>
+
+  <footer class="footer container">
+    <div>شادروان · ساخته‌شده با احترام به یاد عزیزان</div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
