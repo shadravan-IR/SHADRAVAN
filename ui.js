@@ -31,6 +31,8 @@ export const ICON = {
   logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>'),
   spark: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
   shield: svg('<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/>'),
+  star: svg('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>'),
+  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.8 21.5c.8-4.6 4-7.2 8.2-7.2s7.4 2.6 8.2 7.2z"/></svg>',
 };
 
 // ---------- پیام کوتاه ----------
@@ -64,6 +66,14 @@ function fullName(m) {
   return `${esc(m.first_name)} ${esc(m.last_name)}`;
 }
 
+// عنوان احترامی (فقط در موبایل نمایش داده می‌شود؛ در دسکتاپ با CSS پنهان است)
+export function honorOf(m) {
+  return m.gender === 'female' ? 'مرحومه' : 'مرحوم';
+}
+function honorSpan(m) {
+  return `<span class="m-honor">${honorOf(m)} </span>`;
+}
+
 function placeOf(m) {
   return `${esc(m.province_name || '')}${m.city_name ? '، ' + esc(m.city_name) : ''}`;
 }
@@ -72,13 +82,13 @@ function placeOf(m) {
 export function memorialCard(m, { annotated = false } = {}) {
   const photo = m.image_url
     ? `<img class="card-photo" src="${esc(m.image_url)}" alt="${fullName(m)}" loading="lazy" decoding="async" />`
-    : `<div class="card-photo" aria-hidden="true">${ICON.candle}</div>`;
+    : `<div class="card-photo" aria-hidden="true">${ICON.person}</div>`;
   return `
     <a class="glass memorial-card" href="#/memorial/${encodeURIComponent(m.slug)}" aria-label="مشاهده یادبود ${fullName(m)}">
       ${annotated ? '<span class="badge-ann">سالگرد</span>' : ''}
       ${photo}
       <div class="card-body">
-        <h3 class="card-name">${fullName(m)}</h3>
+        <h3 class="card-name">${honorSpan(m)}${fullName(m)}</h3>
         <div class="card-dates">
           <span>تولد: ${formatJalali(m.birth_date)}</span>
           <span>وفات: ${formatJalali(m.death_date)}</span>
@@ -89,6 +99,7 @@ export function memorialCard(m, { annotated = false } = {}) {
           <span class="pill">فاتحه: ${faNum(m.fatiha_count)}</span>
         </div>
       </div>
+      <span class="card-arrow" aria-hidden="true">${ICON.chevron}</span>
     </a>`;
 }
 
@@ -101,12 +112,12 @@ export function memorialGrid(list, opts) {
 export function annRow(m) {
   const photo = m.image_url
     ? `<img src="${esc(m.image_url)}" alt="" loading="lazy" decoding="async" />`
-    : `<span class="ph" aria-hidden="true">${ICON.candle}</span>`;
+    : `<span class="ph" aria-hidden="true">${ICON.person}</span>`;
   return `
     <a class="ann-row" href="#/memorial/${encodeURIComponent(m.slug)}">
       ${photo}
       <span class="ann-info">
-        <strong>${fullName(m)}</strong>
+        <strong>${honorSpan(m)}${fullName(m)}</strong>
         <small>وفات: ${formatJalali(m.death_date)}</small>
       </span>
       <span class="ann-go" aria-hidden="true">${ICON.chevron}</span>

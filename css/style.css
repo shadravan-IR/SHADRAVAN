@@ -455,3 +455,138 @@ table.tbl th { color: var(--gold-soft); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ===== MOBILE-REF (mockup) ===== */
+/* نمایش/پنهان‌سازی نسخه‌ها */
+.m-only, .mobile-only { display: none; }
+
+@media (max-width: 899px) {
+  .m-only { display: block; }
+  .mobile-only { display: inline-flex; }
+  .d-only { display: none !important; }
+  .desk-nav { display: none !important; }
+  .menu-toggle { display: inline-flex; }
+  .m-honor { display: inline; }
+  .card-arrow { display: flex; }
+
+  /* هدر: جستجو راست، عنوان وسط، منو چپ */
+  .topbar { background: var(--ink); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .topbar-inner { display: flex; align-items: center; gap: 8px; height: 60px; }
+  .topbar-inner > * { flex: 0 0 auto; }
+  .m-search-btn { order: 1; }
+  .brand { order: 2; flex: 1 1 auto; justify-content: center; margin-inline: 0; min-width: 0; }
+  .menu-toggle { order: 3; }
+  .topbar .brand img { width: 34px; height: 34px; }
+  .brand-text { font-size: 1.05rem; }
+
+  /* بخش معرفی تمام‌عرض */
+  .m-hero {
+    width: calc(100% + 32px); max-width: none; margin: 0 -16px 0 -16px; padding: 30px 20px 58px; text-align: center;
+    border-radius: 0 0 26px 26px; color: var(--white);
+    background:
+      linear-gradient(180deg, rgba(11,13,20,.35) 0%, rgba(11,13,20,.75) 70%, var(--ink) 100%),
+      url('../assets/images/hero-mobile.jpg') center / cover no-repeat,
+      var(--navy);
+  }
+  .m-hero h1 { margin: 0; font-size: 2.35rem; font-weight: 700; line-height: 1.2; }
+  .m-hero .slogan { margin: .4rem 0 0; color: var(--gold-soft); font-size: .98rem; }
+  .m-underline { display: block; width: 56px; height: 3px; margin: .9rem auto 0; border-radius: 3px; background: var(--gold); }
+
+  /* جستجو: کپسول روی تصویر */
+  .m-search {
+    position: relative; margin: -26px 0 0; display: flex; align-items: center;
+    height: 52px; padding: 0 6px 0 14px; border-radius: 999px;
+    background: var(--navy-2); border: 1px solid var(--glass-border);
+    box-shadow: 0 10px 24px rgba(0,0,0,.35);
+  }
+  .m-search input {
+    flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
+    color: var(--white); font: inherit; font-size: .95rem; padding: 0 8px;
+  }
+  .m-search input::placeholder { color: var(--muted); }
+  .m-search button {
+    flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; border: 0;
+    display: grid; place-items: center; background: var(--gold); color: var(--ink); cursor: pointer;
+  }
+  .m-search button svg { width: 20px; height: 20px; }
+
+  /* کاشی‌های دسترسی سریع: ۲×۲ */
+  .m-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .m-tile {
+    min-height: 94px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 12px 8px; border-radius: 16px; text-align: center;
+    background: linear-gradient(180deg, var(--navy-2), var(--navy));
+    border: 1px solid var(--glass-border); color: var(--white); text-decoration: none;
+    font-size: .9rem; font-weight: 500;
+  }
+  .m-tile svg { width: 26px; height: 26px; color: var(--gold); }
+
+  /* کارت‌های بخش (سالگرد / جدیدترین) */
+  .m-card {
+    margin-top: 14px; padding: 14px; border-radius: 16px; overflow: hidden;
+    background: linear-gradient(180deg, var(--navy-2), var(--navy));
+    border: 1px solid var(--glass-border);
+  }
+  .m-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .m-card-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; color: var(--gold-soft); font-weight: 600; }
+  .m-card-title svg { width: 20px; height: 20px; color: var(--gold); }
+  .m-card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--gold); font-size: .85rem; text-decoration: none; }
+  .m-card-link svg { width: 16px; height: 16px; }
+
+  .ann-row {
+    display: flex; align-items: center; gap: 12px; padding: 10px 2px;
+    border-bottom: 1px solid rgba(201,168,98,.14); color: var(--white); text-decoration: none;
+  }
+  .ann-row:last-child { border-bottom: 0; }
+  .ann-row img, .ann-row .ph {
+    flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; object-fit: cover;
+    display: grid; place-items: center; background: var(--navy); color: var(--gold);
+  }
+  .ann-row .ph svg { width: 26px; height: 26px; }
+  .ann-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ann-info strong { font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ann-info small { color: var(--muted); font-size: .8rem; }
+  .ann-go { color: var(--gold); display: grid; place-items: center; }
+  .ann-go svg { width: 18px; height: 18px; }
+
+  /* کاروسل یادبودهای جدید */
+  .m-track {
+    display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
+    scrollbar-width: none; margin: 0 -14px; padding: 2px 14px 6px;
+  }
+  .m-track::-webkit-scrollbar { display: none; }
+  .m-track > .memorial-card { flex: 0 0 78%; scroll-snap-align: start; }
+  .m-dots { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+  .m-dots button {
+    width: 8px; height: 8px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+    background: rgba(154,163,184,.5); transition: width .2s;
+  }
+  .m-dots button.on { width: 22px; background: var(--gold); }
+
+  /* کارت یادبود: کل کارت لینک، تمام‌عرض، مستطیلی */
+  .memorial-card {
+    display: flex; flex-direction: row; align-items: stretch; border-radius: 16px;
+    overflow: hidden; min-height: 124px; text-decoration: none; color: inherit;
+  }
+  .memorial-card .card-photo { flex: 0 0 112px; width: 112px; height: auto; min-height: 124px; object-fit: cover; }
+  .memorial-card .card-body { flex: 1; min-width: 0; padding: 12px; }
+  .memorial-card .card-name { font-size: 1rem; margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .memorial-card .card-dates, .memorial-card .card-place { font-size: .8rem; color: var(--muted); }
+  .memorial-card .counters { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .memorial-card .card-arrow { flex: 0 0 34px; align-items: center; justify-content: center; color: var(--gold); }
+  .memorial-card .card-arrow svg { width: 18px; height: 18px; }
+  .m-track > .memorial-card { flex-direction: column; }
+  .m-track > .memorial-card .card-photo { width: 100%; height: 132px; min-height: 0; flex: none; }
+
+  /* نوار پایین: ترتیب ثابت، خانه سمت چپ */
+  .bottom-nav { direction: ltr; }
+  .bottom-nav a { color: var(--muted); }
+  .bottom-nav a:first-child { color: var(--gold); }
+
+}
+
+@media (max-width: 389px) {
+  .m-hero h1 { font-size: 2.05rem; }
+  .m-tile { min-height: 86px; font-size: .85rem; }
+  .m-track > .memorial-card { flex-basis: 84%; }
+}
