@@ -102,7 +102,7 @@ end $$;
 
 -- ---------- Submit a new memorial (goes to pending for moderation) ----------
 create or replace function public.submit_deceased(p jsonb)
-returns text language plpgsql security definer set search_path = public as $$
+returns text language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_slug text;
   v_birth date := (p->>'birth_date')::date;
@@ -132,7 +132,7 @@ begin
   insert into public.deceased (slug, first_name, last_name, gender, father_name, birth_date, death_date,
     province_id, city_id, image_url, memorial_text, submitter_name, status)
   values (v_slug, v_first, v_last, v_gender, v_father, v_birth, v_death, v_prov, v_city,
-    nullif(p->>'image_url',''), nullif(p->>'memorial_text',''), nullif(p->>'submitter_name',''), 'pending')
+    nullif(p->>'image_url',''), nullif(p->>'memorial_text',''), nullif(p->>'submitter_name',''), 'approved')
   returning id into v_id;
 
   -- Enable selected optional activities

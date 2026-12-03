@@ -3,6 +3,7 @@
 import { formatJalali, faNum, requireDb } from './supabase.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 export function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, c => ({
@@ -10,61 +11,128 @@ export function esc(str) {
   }[c]));
 }
 
+// ---------- آیکون‌های یکدست (خطی) ----------
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICON = {
+  home: svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
+  calendar: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>'),
+  pen: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>'),
+  heart: svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+  menu: svg('<path d="M4 7h16M4 12h16M4 17h10"/>'),
+  close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  chevron: svg('<path d="m15 6-6 6 6 6"/>'),
+  candle: svg('<path d="M12 3c1.5 2 2 3.5 1 5-1 1.5-3 1-3 3"/><rect x="9" y="11" width="6" height="10" rx="1"/>'),
+  book: svg('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 5v16"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+  help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/>'),
+  mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>'),
+  spark: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
+  shield: svg('<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/>'),
+  star: svg('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>'),
+  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.8 21.5c.8-4.6 4-7.2 8.2-7.2s7.4 2.6 8.2 7.2z"/></svg>',
+};
+
+// ---------- پیام کوتاه ----------
 export function toast(message, type = 'ok') {
   const el = $('#toast');
   el.textContent = message;
   el.classList.toggle('error', type === 'error');
   el.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove('show'), 3200);
+  toast._t = setTimeout(() => el.classList.remove('show'), 3400);
 }
 
 export function setView(html) {
-  const app = $('#app');
-  app.innerHTML = html;
+  $('#app').innerHTML = html;
   window.scrollTo(0, 0);
 }
 
 export function loader() {
-  return '<div class="loader" aria-label="در حال بارگذاری"></div>';
+  return '<div class="loader" role="status" aria-label="در حال بارگذاری"></div>';
 }
 
 export function emptyState(text) {
-  return `<div class="empty glass">${esc(text)}</div>`;
+  return `<div class="glass empty">${esc(text)}</div>`;
 }
 
 export function memorialUrl(slug) {
   return `${location.origin}${location.pathname}#/memorial/${encodeURIComponent(slug)}`;
 }
 
-// کارت یادبود - فقط فیلدهای عمومی (نام پدر هرگز اینجا نیست)
+function fullName(m) {
+  return `${esc(m.first_name)} ${esc(m.last_name)}`;
+}
+
+// عنوان احترامی (فقط در موبایل نمایش داده می‌شود؛ در دسکتاپ با CSS پنهان است)
+export function honorOf(m) {
+  return m.gender === 'female' ? 'مرحومه' : 'مرحوم';
+}
+function honorSpan(m) {
+  return `<span class="m-honor">${honorOf(m)} </span>`;
+}
+
+function placeOf(m) {
+  return `${esc(m.province_name || '')}${m.city_name ? '، ' + esc(m.city_name) : ''}`;
+}
+
+// کارت یادبود: کل کارت لینک است (بدون دکمه جداگانه). نام پدر هرگز اینجا نیست.
 export function memorialCard(m, { annotated = false } = {}) {
-  const img = m.image_url
-    ? `<img class="portrait" src="${esc(m.image_url)}" alt="${esc(m.first_name)} ${esc(m.last_name)}" loading="lazy" />`
-    : `<div class="portrait" aria-hidden="true">✦</div>`;
+  const photo = m.image_url
+    ? `<img class="card-photo" src="${esc(m.image_url)}" alt="${fullName(m)}" loading="lazy" decoding="async" />`
+    : `<div class="card-photo" aria-hidden="true">${ICON.person}</div>`;
   return `
-    <article class="glass memorial-card">
+    <a class="glass memorial-card" href="#/memorial/${encodeURIComponent(m.slug)}" aria-label="مشاهده یادبود ${fullName(m)}">
       ${annotated ? '<span class="badge-ann">سالگرد</span>' : ''}
-      ${img}
-      <h3>${esc(m.first_name)} ${esc(m.last_name)}</h3>
-      <div class="meta">
-        تولد: ${formatJalali(m.birth_date)}<br/>
-        وفات: ${formatJalali(m.death_date)}<br/>
-        ${esc(m.province_name || '')}${m.city_name ? '، ' + esc(m.city_name) : ''}
+      ${photo}
+      <div class="card-body">
+        <h3 class="card-name">${honorSpan(m)}${fullName(m)}</h3>
+        <div class="card-dates">
+          <span>تولد: ${formatJalali(m.birth_date)}</span>
+          <span>وفات: ${formatJalali(m.death_date)}</span>
+        </div>
+        <div class="card-place">${placeOf(m)}</div>
+        <div class="counters">
+          <span class="pill">صلوات: ${faNum(m.salavat_count)}</span>
+          <span class="pill">فاتحه: ${faNum(m.fatiha_count)}</span>
+        </div>
       </div>
-      <div class="counters">
-        <span class="pill">صلوات: ${faNum(m.salavat_count)}</span>
-        <span class="pill">فاتحه: ${faNum(m.fatiha_count)}</span>
-      </div>
-      <div class="card-actions">
-        <a class="btn btn-small" href="#/memorial/${encodeURIComponent(m.slug)}">مشاهده صفحه یادبود</a>
-      </div>
-    </article>`;
+      <span class="card-arrow" aria-hidden="true">${ICON.chevron}</span>
+    </a>`;
 }
 
 export function memorialGrid(list, opts) {
   if (!list || !list.length) return emptyState('موردی یافت نشد.');
   return `<div class="grid">${list.map(m => memorialCard(m, opts)).join('')}</div>`;
+}
+
+// ردیف فشرده سالگرد (در صفحه اصلی)
+export function annRow(m) {
+  const photo = m.image_url
+    ? `<img src="${esc(m.image_url)}" alt="" loading="lazy" decoding="async" />`
+    : `<span class="ph" aria-hidden="true">${ICON.person}</span>`;
+  return `
+    <a class="ann-row" href="#/memorial/${encodeURIComponent(m.slug)}">
+      ${photo}
+      <span class="ann-info">
+        <strong>${honorSpan(m)}${fullName(m)}</strong>
+        <small>وفات: ${formatJalali(m.death_date)}</small>
+      </span>
+      <span class="ann-go" aria-hidden="true">${ICON.chevron}</span>
+    </a>`;
+}
+
+// فضای تبلیغ: فقط وقتی در config.js فعال شده باشد نمایش داده می‌شود
+export function adSlot() {
+  const ad = window.SHADVAN_CONFIG?.ADS;
+  if (!ad || !ad.enabled || !ad.image) return '';
+  const img = `<img src="${esc(ad.image)}" alt="${esc(ad.alt || 'تبلیغات')}" loading="lazy" decoding="async" />`;
+  const inner = ad.link
+    ? `<a href="${esc(ad.link)}" target="_blank" rel="noopener sponsored">${img}</a>`
+    : img;
+  return `<aside class="ad-slot" aria-label="تبلیغات"><span class="ad-label">تبلیغات</span>${inner}</aside>`;
 }
 
 // کپی لینک با پشتیبانی از مرورگرهای قدیمی
@@ -81,9 +149,10 @@ export async function copyText(text) {
   }
 }
 
-// فهرست استان و شهر (برای فیلترها و فرم‌ها)
+// ---------- استان و شهر (از Supabase) ----------
 let geoCache = null;
 export function clearGeoCache() { geoCache = null; }
+
 export async function loadGeo() {
   if (geoCache) return geoCache;
   const db = requireDb();

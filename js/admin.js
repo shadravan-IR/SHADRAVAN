@@ -24,26 +24,69 @@ export async function renderAdmin() {
   return renderDashboard(session);
 }
 
+// محدودیت تلاش برای ورود مدیر (در مرورگر). امنیت اصلی با محدودیت نرخ خود Supabase Auth است.
+const THR_KEY = 'shadvan_admin_throttle';
+function readThrottle() {
+  try { return JSON.parse(localStorage.getItem(THR_KEY)) || { fails: 0, until: 0 }; }
+  catch { return { fails: 0, until: 0 }; }
+}
+function writeThrottle(v) {
+  try { localStorage.setItem(THR_KEY, JSON.stringify(v)); } catch { /* حافظه در دسترس نیست */ }
+}
+// از تلاش سوم به بعد، هر خطا تأخیر بیشتری دارد (حداکثر ۱۵ دقیقه)
+function lockSeconds(fails) {
+  return fails < 3 ? 0 : Math.min(5 * 2 ** (fails - 3), 900);
+}
+
 function renderLogin() {
   setView(`
     <section class="section">
-      <form class="glass form-wrap" id="loginForm" style="max-width:460px">
-        <h1 class="section-title">ورود مدیر</h1>
-        <div class="field"><label for="em">ایمیل</label>
-          <input class="input" id="em" type="email" dir="ltr" required autocomplete="username" /></div>
-        <div class="field" style="margin-top:.8rem"><label for="pw">گذرواژه</label>
-          <input class="input" id="pw" type="password" dir="ltr" required autocomplete="current-password" /></div>
-        <div class="form-actions"><button class="btn btn-gold" type="submit" id="loginBtn">ورود</button></div>
-      </form>
+      <div class="auth-wrap">
+        <form class="glass auth-card" id="loginForm" novalidate>
+          <div class="auth-brand">
+            <img src="assets/images/logo.png" alt="" width="56" height="56" />
+            <h1>ورود مدیر</h1>
+          </div>
+          <p class="hint" style="text-align:center">این صفحه فقط برای مدیر سامانه است.</p>
+          <div class="auth-form" style="margin-top:1rem">
+            <div class="field"><label for="em">ایمیل مدیر</label>
+              <input class="input" id="em" type="email" dir="ltr" required autocomplete="username" /></div>
+            <div class="field"><label for="pw">رمز عبور</label>
+              <input class="input" id="pw" type="password" dir="ltr" required autocomplete="current-password" /></div>
+            <p class="hint" id="thrMsg" role="status" style="min-height:1.4em"></p>
+            <button class="btn btn-gold btn-block" type="submit" id="loginBtn">ورود</button>
+          </div>
+        </form>
+      </div>
     </section>`);
+
+  const showWait = () => {
+    const left = Math.ceil((readThrottle().until - Date.now()) / 1000);
+    if (left > 0) $('#thrMsg').textContent = `برای امنیت، ${left} ثانیه دیگر دوباره تلاش کنید.`;
+    return left;
+  };
+  showWait();
 
   $('#loginForm').addEventListener('submit', async e => {
     e.preventDefault();
+    const left = showWait();
+    if (left > 0) return;
     const btn = $('#loginBtn');
     btn.disabled = true;
-    const { error } = await requireDb().auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+    const { error } = await requireDb().auth.signInWithPassword({
+      email: $('#em').value.trim(),
+      password: $('#pw').value,
+    });
     btn.disabled = false;
-    if (error) { toast('ایمیل یا گذرواژه نادرست است.', 'error'); return; }
+    if (error) {
+      const fails = readThrottle().fails + 1;
+      const wait = lockSeconds(fails);
+      writeThrottle({ fails, until: Date.now() + wait * 1000 });
+      toast('ایمیل یا رمز عبور نادرست است.', 'error');
+      showWait();
+      return;
+    }
+    writeThrottle({ fails: 0, until: 0 });
     renderAdmin();
   });
 }

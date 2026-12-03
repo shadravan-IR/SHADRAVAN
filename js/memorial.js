@@ -1,8 +1,8 @@
 // شادروان - صفحه اختصاصی هر متوفی
 // نام پدر هرگز در این صفحه واکشی یا نمایش داده نمی‌شود.
 
-import { requireDb, formatJalali, faNum, dbErrorMessage } from './supabase.js';
-import { $, esc, setView, loader, memorialUrl, copyText, toast } from './ui.js';
+import { requireDb, formatJalali, faNum } from './supabase.js';
+import { $, $$, esc, ICON, setView, loader, memorialUrl, copyText, toast } from './ui.js';
 import { contribute, ACTIVITY_LABELS, PRAYER_LABELS } from './contributions.js';
 
 const PUBLIC_MEMORIAL_COLS = 'id,slug,first_name,last_name,gender,birth_date,death_date,image_url,memorial_text,salavat_count,fatiha_count,province_name,city_name';
@@ -14,25 +14,31 @@ export async function renderMemorial(slug) {
     .select(PUBLIC_MEMORIAL_COLS).eq('slug', slug).maybeSingle();
   if (error) throw error;
   if (!m) {
-    setView(`<div class="glass empty">این یادبود یافت نشد یا هنوز تأیید نشده است.
+    setView(`<div class="glass empty">این یادبود یافت نشد یا هنوز منتشر نشده است.
       <p><a href="#/">بازگشت به خانه</a></p></div>`);
     return;
   }
 
-  const img = m.image_url
-    ? `<img class="portrait-lg" src="${esc(m.image_url)}" alt="${esc(m.first_name)} ${esc(m.last_name)}" />`
-    : `<div class="portrait-lg" aria-hidden="true">✦</div>`;
+  const name = `${esc(m.first_name)} ${esc(m.last_name)}`;
+  const photo = m.image_url
+    ? `<img src="${esc(m.image_url)}" alt="${name}" decoding="async" />`
+    : `<span aria-hidden="true">${ICON.candle}</span>`;
 
   setView(`
     <section class="memorial-page" data-id="${esc(m.id)}">
-      <aside>${img}</aside>
-      <div>
-        <h1>${esc(m.first_name)} ${esc(m.last_name)}</h1>
-        <div class="dates">
-          <span>تولد: ${formatJalali(m.birth_date)}</span>
-          <span>وفات: ${formatJalali(m.death_date)}</span>
-          <span>${esc(m.province_name || '')}${m.city_name ? '، ' + esc(m.city_name) : ''}</span>
+      <div class="mem-head">
+        <div class="mem-photo">${photo}</div>
+        <div class="mem-info">
+          <h1>${name}</h1>
+          <div class="dates">
+            <span>تولد: ${formatJalali(m.birth_date)}</span>
+            <span>وفات: ${formatJalali(m.death_date)}</span>
+            <span>${esc(m.province_name || '')}${m.city_name ? '، ' + esc(m.city_name) : ''}</span>
+          </div>
         </div>
+      </div>
+
+      <div class="mem-main">
         ${m.memorial_text ? `<div class="memorial-text">${esc(m.memorial_text)}</div>` : ''}
 
         <div class="glass act-panel">
@@ -42,7 +48,7 @@ export async function renderMemorial(slug) {
               <div class="num" id="salavatNum">${faNum(m.salavat_count)}</div>
               <button class="big-btn" data-act="salavat" data-amount="1">ثبت یک صلوات</button>
               <div class="amount-row">
-                <input class="input" type="number" min="1" max="1000" id="salavatCustom" placeholder="تعداد دلخواه" />
+                <input class="input" type="number" inputmode="numeric" min="1" max="1000" id="salavatCustom" placeholder="تعداد دلخواه" aria-label="تعداد دلخواه صلوات" />
                 <button class="btn" data-act="salavat" data-custom="salavatCustom">ثبت</button>
               </div>
             </div>
@@ -51,7 +57,7 @@ export async function renderMemorial(slug) {
               <div class="num" id="fatihaNum">${faNum(m.fatiha_count)}</div>
               <button class="big-btn" data-act="fatiha" data-amount="1">قرائت فاتحه</button>
               <div class="amount-row">
-                <input class="input" type="number" min="1" max="1000" id="fatihaCustom" placeholder="تعداد دلخواه" />
+                <input class="input" type="number" inputmode="numeric" min="1" max="1000" id="fatihaCustom" placeholder="تعداد دلخواه" aria-label="تعداد دلخواه فاتحه" />
                 <button class="btn" data-act="fatiha" data-custom="fatihaCustom">ثبت</button>
               </div>
             </div>
@@ -60,9 +66,12 @@ export async function renderMemorial(slug) {
 
         <div class="glass act-panel" id="activities">${loader()}</div>
 
-        <div class="form-actions">
-          <button class="btn btn-gold" id="shareBtn">اشتراک‌گذاری یادبود</button>
-          <button class="btn" id="copyBtn">کپی لینک</button>
+        <div class="glass act-panel">
+          <h2 class="section-title" style="font-size:1rem;margin-bottom:.8rem">اشتراک‌گذاری یادبود</h2>
+          <div class="share-row">
+            <button class="btn btn-gold" id="shareBtn">اشتراک‌گذاری</button>
+            <button class="btn" id="copyBtn">کپی لینک</button>
+          </div>
         </div>
       </div>
     </section>`);
@@ -79,13 +88,13 @@ function bindMemorialEvents(m) {
   $('#shareBtn').addEventListener('click', async () => {
     if (navigator.share) {
       try { await navigator.share({ title, text: 'یادبود در شادروان', url }); return; }
-      catch { /* کاربر لغو کرده */ }
+      catch { /* کاربر اشتراک‌گذاری را لغو کرده */ }
     }
     copyText(url);
   });
 
   // صلوات و فاتحه (همیشه فعال)
-  document.querySelectorAll('.memorial-page [data-act]').forEach(btn => {
+  $$('.memorial-page [data-act]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const kind = btn.dataset.act;
       let amount = Number(btn.dataset.amount || 0);
@@ -131,10 +140,10 @@ async function paintActivities(deceasedId) {
         <div class="activity-item">
           <div>
             <strong>${ACTIVITY_LABELS.quran}</strong>
-            <div class="meta">خوانده‌شده: ${faNum(a.quran_read_pages)} صفحه${total != null ? ` از ${faNum(total)} · باقی‌مانده: ${faNum(remaining)}` : ''}</div>
+            <div class="hint">خوانده‌شده: ${faNum(a.quran_read_pages)} صفحه${total != null ? ` از ${faNum(total)} · باقی‌مانده: ${faNum(remaining)}` : ''}</div>
           </div>
           <div class="amount-row" style="margin:0">
-            <input class="input" type="number" min="1" max="1000" id="quranPages" placeholder="صفحه" style="width:90px" />
+            <input class="input" type="number" inputmode="numeric" min="1" max="1000" id="quranPages" placeholder="صفحه" style="width:96px" aria-label="تعداد صفحات" />
             <button class="btn btn-small" data-quran="1">ثبت</button>
           </div>
         </div>`);
@@ -143,7 +152,7 @@ async function paintActivities(deceasedId) {
       items.push(`
         <div class="activity-item" style="flex-direction:column;align-items:stretch">
           <strong>${ACTIVITY_LABELS.daily_prayers}</strong>
-          <div class="act-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:.6rem">
+          <div class="act-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:.6rem">
             ${Object.entries(PRAYER_LABELS).map(([k, label]) => `
               <button class="btn" data-prayer="${k}">${label}
                 <span class="pill" style="margin-inline-start:.4rem">${faNum(byKey[k] || 0)}</span></button>`).join('')}
@@ -153,13 +162,13 @@ async function paintActivities(deceasedId) {
       items.push(`
         <div class="activity-item">
           <div><strong>${ACTIVITY_LABELS[a.activity_key]}</strong>
-            <div class="meta">ثبت‌شده: ${faNum(a.done_count)} بار</div></div>
+            <div class="hint">ثبت‌شده: ${faNum(a.done_count)} بار</div></div>
           <button class="btn btn-small" data-once="${a.activity_key}">ثبت یک بار</button>
         </div>`);
     }
   }
 
-  box.innerHTML = `<h2 class="section-title" style="font-size:1.1rem">اعمال عبادی</h2>
+  box.innerHTML = `<h2 class="section-title" style="font-size:1rem">اعمال عبادی</h2>
     <div class="activity-list">${items.join('')}</div>`;
 
   const id = deceasedId;
