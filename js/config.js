@@ -5,5 +5,5 @@
 
 window.SHADVAN_CONFIG = {
   SUPABASE_URL: 'https://jykejkvyidhmlwsxcmvg.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_Ue6uEwhlu7wbnA8WzdgWZw_GaAEh8Ujs',
+  SUPABASE_ANON_KEY: 'sb_publishable_Ue6uEwhlu7wbnA8WzdgWZw_GaAEh8Uj',
 };
