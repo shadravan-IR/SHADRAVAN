@@ -1,0 +1,359 @@
+// شادروان - پنل مدیریت
+// احراز هویت با Supabase Auth. دسترسی نهایی را پایگاه داده (is_admin و RLS) کنترل می‌کند؛
+// بررسی‌های فرانت‌اند فقط برای تجربه کاربری است.
+
+import { requireDb, dbErrorMessage, formatJalali, faNum } from './supabase.js';
+import { $, esc, setView, loader, toast, loadGeo, clearGeoCache } from './ui.js';
+
+export async function renderAdmin() {
+  setView(loader());
+  const db = requireDb();
+  const { data: { session } } = await db.auth.getSession();
+
+  if (!session) return renderLogin();
+
+  const { data: profile, error } = await db.from('profiles').select('role').eq('id', session.user.id).maybeSingle();
+  if (error) throw error;
+  if (!profile || profile.role !== 'admin') {
+    setView(`<div class="glass form-wrap"><h2 class="section-title">دسترسی محدود</h2>
+      <p>این حساب مدیر نیست.</p>
+      <button class="btn" id="logoutBtn">خروج</button></div>`);
+    $('#logoutBtn').addEventListener('click', async () => { await db.auth.signOut(); renderAdmin(); });
+    return;
+  }
+  return renderDashboard(session);
+}
+
+// محدودیت تلاش برای ورود مدیر (در مرورگر). امنیت اصلی با محدودیت نرخ خود Supabase Auth است.
+const THR_KEY = 'shadvan_admin_throttle';
+function readThrottle() {
+  try { return JSON.parse(localStorage.getItem(THR_KEY)) || { fails: 0, until: 0 }; }
+  catch { return { fails: 0, until: 0 }; }
+}
+function writeThrottle(v) {
+  try { localStorage.setItem(THR_KEY, JSON.stringify(v)); } catch { /* حافظه در دسترس نیست */ }
+}
+// از تلاش سوم به بعد، هر خطا تأخیر بیشتری دارد (حداکثر ۱۵ دقیقه)
+function lockSeconds(fails) {
+  return fails < 3 ? 0 : Math.min(5 * 2 ** (fails - 3), 900);
+}
+
+function renderLogin() {
+  setView(`
+    <section class="section">
+      <div class="auth-wrap">
+        <form class="glass auth-card" id="loginForm" novalidate>
+          <div class="auth-brand">
+            <img src="assets/images/logo.png" alt="" width="56" height="56" />
+            <h1>ورود مدیر</h1>
+          </div>
+          <p class="hint" style="text-align:center">این صفحه فقط برای مدیر سامانه است.</p>
+          <div class="auth-form" style="margin-top:1rem">
+            <div class="field"><label for="em">ایمیل مدیر</label>
+              <input class="input" id="em" type="email" dir="ltr" required autocomplete="username" /></div>
+            <div class="field"><label for="pw">رمز عبور</label>
+              <input class="input" id="pw" type="password" dir="ltr" required autocomplete="current-password" /></div>
+            <p class="hint" id="thrMsg" role="status" style="min-height:1.4em"></p>
+            <button class="btn btn-gold btn-block" type="submit" id="loginBtn">ورود</button>
+          </div>
+        </form>
+      </div>
+    </section>`);
+
+  const showWait = () => {
+    const left = Math.ceil((readThrottle().until - Date.now()) / 1000);
+    if (left > 0) $('#thrMsg').textContent = `برای امنیت، ${left} ثانیه دیگر دوباره تلاش کنید.`;
+    return left;
+  };
+  showWait();
+
+  $('#loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const left = showWait();
+    if (left > 0) return;
+    const btn = $('#loginBtn');
+    btn.disabled = true;
+    const { error } = await requireDb().auth.signInWithPassword({
+      email: $('#em').value.trim(),
+      password: $('#pw').value,
+    });
+    btn.disabled = false;
+    if (error) {
+      const fails = readThrottle().fails + 1;
+      const wait = lockSeconds(fails);
+      writeThrottle({ fails, until: Date.now() + wait * 1000 });
+      toast('ایمیل یا رمز عبور نادرست است.', 'error');
+      showWait();
+      return;
+    }
+    writeThrottle({ fails: 0, until: 0 });
+    renderAdmin();
+  });
+}
+
+const TABS = [
+  ['pending', 'در انتظار تأیید'],
+  ['all', 'همه یادبودها'],
+  ['stats', 'آمار'],
+  ['settings', 'حمایت مالی و متن‌ها'],
+  ['geo', 'استان و شهر'],
+];
+
+async function renderDashboard(session) {
+  const tab = sessionStorage.getItem('shadvan_admin_tab') || 'pending';
+  setView(`
+    <section class="admin-wrap">
+      <div class="glass form-wrap" style="max-width:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem">
+          <h1 class="section-title" style="margin:0">پنل مدیریت شادروان</h1>
+          <button class="btn btn-small" id="logoutBtn">خروج</button>
+        </div>
+        <div class="tabs" style="margin-top:1rem">
+          ${TABS.map(([k, label]) => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${label}</button>`).join('')}
+        </div>
+        <div id="adminBody">${loader()}</div>
+      </div>
+    </section>`);
+
+  $('#logoutBtn').addEventListener('click', async () => { await requireDb().auth.signOut(); renderAdmin(); });
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+    sessionStorage.setItem('shadvan_admin_tab', b.dataset.tab);
+    renderDashboard(session);
+  }));
+
+  const body = $('#adminBody');
+  try {
+    if (tab === 'pending') await tabMemorials(body, 'pending');
+    if (tab === 'all') await tabMemorials(body, 'all');
+    if (tab === 'stats') await tabStats(body);
+    if (tab === 'settings') await tabSettings(body);
+    if (tab === 'geo') await tabGeo(body);
+  } catch (err) {
+    console.error(err);
+    body.innerHTML = `<p class="hint">${esc(dbErrorMessage(err))}</p>`;
+  }
+}
+
+// ---------- یادبودها (شامل نام پدر، فقط برای مدیر) ----------
+async function tabMemorials(body, filter) {
+  const db = requireDb();
+  const [{ data, error }, geo] = [await db.rpc('admin_list_deceased'), await loadGeo()];
+  if (error) throw error;
+  const provName = Object.fromEntries(geo.provinces.map(p => [p.id, p.name]));
+  const cityName = Object.fromEntries(geo.cities.map(c => [c.id, c.name]));
+  const rows = (data || []).filter(m => filter === 'all' || m.status === 'pending');
+
+  body.innerHTML = `
+    <p class="hint">${faNum(rows.length)} مورد</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr>
+        <th>نام</th><th>نام پدر</th><th>تولد</th><th>وفات</th><th>استان / شهر</th>
+        <th>صلوات</th><th>فاتحه</th><th>وضعیت</th><th>عملیات</th>
+      </tr></thead>
+      <tbody>
+        ${rows.length ? rows.map(m => `
+          <tr>
+            <td>${esc(m.first_name)} ${esc(m.last_name)}<br/><a class="hint" href="#/memorial/${encodeURIComponent(m.slug)}">لینک یادبود</a></td>
+            <td>${esc(m.father_name)}</td>
+            <td>${formatJalali(m.birth_date)}</td>
+            <td>${formatJalali(m.death_date)}</td>
+            <td>${esc(provName[m.province_id] || '')} / ${esc(cityName[m.city_id] || '')}</td>
+            <td>${faNum(m.salavat_count)}</td>
+            <td>${faNum(m.fatiha_count)}</td>
+            <td>${statusLabel(m.status)}</td>
+            <td style="white-space:normal">
+              ${m.status !== 'approved' ? `<button class="btn btn-small" data-set="${m.id}" data-status="approved">تأیید</button>` : ''}
+              ${m.status !== 'rejected' ? `<button class="btn btn-small" data-set="${m.id}" data-status="rejected">رد</button>` : ''}
+              <button class="btn btn-small" data-del="${m.id}">حذف</button>
+            </td>
+          </tr>`).join('') : `<tr><td colspan="9" class="hint">موردی برای نمایش نیست.</td></tr>`}
+      </tbody>
+    </table></div>`;
+
+  body.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', async () => {
+    const { error: e } = await requireDb().rpc('admin_set_status', { p_id: b.dataset.set, p_status: b.dataset.status });
+    if (e) return toast(dbErrorMessage(e), 'error');
+    toast('وضعیت به‌روز شد.');
+    tabMemorials(body, filter);
+  }));
+  body.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('این یادبود و همه مشارکت‌های آن حذف شود؟')) return;
+    const { error: e } = await requireDb().rpc('admin_delete_deceased', { p_id: b.dataset.del });
+    if (e) return toast(dbErrorMessage(e), 'error');
+    toast('حذف شد.');
+    tabMemorials(body, filter);
+  }));
+}
+
+function statusLabel(s) {
+  return { pending: 'در انتظار', approved: 'تأییدشده', rejected: 'ردشده' }[s] || s;
+}
+
+// ---------- آمار ----------
+async function tabStats(body) {
+  const { data, error } = await requireDb().rpc('admin_stats');
+  if (error) throw error;
+  const items = [
+    ['یادبودهای منتشرشده', data.memorials], ['در انتظار تأیید', data.pending],
+    ['مجموع صلوات', data.salavat], ['مجموع فاتحه', data.fatiha], ['مجموع صفحات قرآن', data.quran_pages],
+  ];
+  body.innerHTML = `<div class="stat-grid">${items.map(([l, v]) =>
+    `<div class="glass stat"><div class="num">${faNum(v)}</div><div class="hint">${l}</div></div>`).join('')}</div>`;
+}
+
+// ---------- تنظیمات حمایت مالی و متن‌ها ----------
+async function tabSettings(body) {
+  const { data, error } = await requireDb().from('app_settings').select('*').eq('id', 1).single();
+  if (error) throw error;
+  body.innerHTML = `
+    <form id="setForm" class="form-grid" style="margin-top:1rem">
+      <div class="field full"><label for="s_don">متن حمایت مالی</label>
+        <textarea class="input" id="s_don">${esc(data.donation_text || '')}</textarea></div>
+      <div class="field"><label for="s_card">شماره کارت</label>
+        <input class="input" id="s_card" dir="ltr" value="${esc(data.card_number || '')}" /></div>
+      <div class="field"><label for="s_link">لینک درگاه پرداخت</label>
+        <input class="input" id="s_link" dir="ltr" value="${esc(data.payment_link || '')}" /></div>
+      <div class="field full"><label for="s_about">متن درباره ما</label>
+        <textarea class="input" id="s_about">${esc(data.about_text || '')}</textarea></div>
+      <div class="form-actions full"><button class="btn btn-gold" type="submit">ذخیره</button></div>
+    </form>`;
+  $('#setForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error: err } = await requireDb().rpc('admin_update_settings', { p: {
+      donation_text: $('#s_don').value, card_number: $('#s_card').value,
+      payment_link: $('#s_link').value, about_text: $('#s_about').value,
+    } });
+    if (err) return toast(dbErrorMessage(err), 'error');
+    toast('ذخیره شد.');
+  });
+}
+
+// ---------- استان و شهر: افزودن، ویرایش، حذف ----------
+const byName = (a, b) => a.name.localeCompare(b.name, 'fa');
+
+async function tabGeo(body) {
+  clearGeoCache();
+  const geo = await loadGeo();
+  const db = requireDb();
+
+  if (geo.empty) {
+    body.innerHTML = `<div class="glass" style="padding:1rem;margin-top:1rem;border-color:#c96868">
+      هیچ استانی در پایگاه داده نیست. فایل <span dir="ltr">supabase/seed_geo.sql</span> را در Supabase اجرا کنید،
+      یا از فرم زیر استان اضافه کنید.</div>`;
+  }
+
+  const savedProv = sessionStorage.getItem('shadvan_geo_prov');
+  const selProv = geo.provinces.some(p => String(p.id) === savedProv)
+    ? savedProv
+    : (geo.provinces[0] ? String(geo.provinces[0].id) : '');
+  const cities = geo.cities.filter(c => String(c.province_id) === selProv).sort(byName);
+
+  body.insertAdjacentHTML('beforeend', `
+    <h3 class="section-title" style="font-size:1.05rem;margin-top:1.4rem">استان‌ها <small>${faNum(geo.provinces.length)} مورد</small></h3>
+    <div class="amount-row" style="margin:0 0 .8rem">
+      <input class="input" id="gProvNew" placeholder="نام استان جدید" />
+      <button class="btn" id="gProvAdd">افزودن استان</button>
+    </div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>نام استان</th><th>عملیات</th></tr></thead>
+      <tbody>
+        ${geo.provinces.map(p => `
+          <tr>
+            <td><input class="input" value="${esc(p.name)}" data-prov-input="${p.id}" /></td>
+            <td style="white-space:normal">
+              <button class="btn btn-small" data-prov-save="${p.id}">ذخیره</button>
+              <button class="btn btn-small" data-prov-del="${p.id}" data-name="${esc(p.name)}">حذف</button>
+            </td>
+          </tr>`).join('') || '<tr><td colspan="2" class="hint">استانی ثبت نشده است.</td></tr>'}
+      </tbody>
+    </table></div>
+
+    <h3 class="section-title" style="font-size:1.05rem;margin-top:1.8rem">شهرها</h3>
+    <div class="field" style="max-width:340px">
+      <label for="gCityProv">استان</label>
+      <select class="select" id="gCityProv">
+        ${geo.provinces.map(p => `<option value="${p.id}" ${String(p.id) === selProv ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="amount-row" style="margin:.8rem 0">
+      <input class="input" id="gCityNew" placeholder="نام شهر جدید در این استان" ${selProv ? '' : 'disabled'} />
+      <button class="btn" id="gCityAdd" ${selProv ? '' : 'disabled'}>افزودن شهر</button>
+    </div>
+    <p class="hint">${faNum(cities.length)} شهر در این استان</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>نام شهر</th><th>عملیات</th></tr></thead>
+      <tbody>
+        ${cities.map(c => `
+          <tr>
+            <td><input class="input" value="${esc(c.name)}" data-city-input="${c.id}" /></td>
+            <td style="white-space:normal">
+              <button class="btn btn-small" data-city-save="${c.id}">ذخیره</button>
+              <button class="btn btn-small" data-city-del="${c.id}" data-name="${esc(c.name)}">حذف</button>
+            </td>
+          </tr>`).join('') || '<tr><td colspan="2" class="hint">شهری برای این استان ثبت نشده است.</td></tr>'}
+      </tbody>
+    </table></div>`);
+
+  const reload = () => tabGeo(body);
+  const guard = async fn => {
+    try { await fn(); }
+    catch (e) { console.error(e); toast(dbErrorMessage(e), 'error'); }
+  };
+
+  // ---- استان ----
+  $('#gProvAdd').addEventListener('click', () => guard(async () => {
+    const name = $('#gProvNew').value.trim();
+    if (!name) return toast('نام استان را وارد کنید.', 'error');
+    const { error } = await db.from('provinces').insert({ name });
+    if (error) throw error;
+    toast('استان افزوده شد.');
+    reload();
+  }));
+  body.querySelectorAll('[data-prov-save]').forEach(b => b.addEventListener('click', () => guard(async () => {
+    const id = b.dataset.provSave;
+    const name = body.querySelector(`[data-prov-input="${id}"]`).value.trim();
+    if (!name) return toast('نام استان خالی است.', 'error');
+    const { error } = await db.from('provinces').update({ name }).eq('id', id);
+    if (error) throw error;
+    toast('استان ذخیره شد.');
+    reload();
+  })));
+  body.querySelectorAll('[data-prov-del]').forEach(b => b.addEventListener('click', () => guard(async () => {
+    if (!confirm(`استان «${b.dataset.name}» و همه شهرهای آن حذف شود؟`)) return;
+    const { error } = await db.from('provinces').delete().eq('id', b.dataset.provDel);
+    if (error) throw error;
+    sessionStorage.removeItem('shadvan_geo_prov');
+    toast('استان حذف شد.');
+    reload();
+  })));
+
+  // ---- شهر ----
+  $('#gCityProv').addEventListener('change', e => {
+    sessionStorage.setItem('shadvan_geo_prov', e.target.value);
+    reload();
+  });
+  $('#gCityAdd')?.addEventListener('click', () => guard(async () => {
+    const name = $('#gCityNew').value.trim();
+    if (!name) return toast('نام شهر را وارد کنید.', 'error');
+    const { error } = await db.from('cities').insert({ name, province_id: Number(selProv) });
+    if (error) throw error;
+    toast('شهر افزوده شد.');
+    reload();
+  }));
+  body.querySelectorAll('[data-city-save]').forEach(b => b.addEventListener('click', () => guard(async () => {
+    const id = b.dataset.citySave;
+    const name = body.querySelector(`[data-city-input="${id}"]`).value.trim();
+    if (!name) return toast('نام شهر خالی است.', 'error');
+    const { error } = await db.from('cities').update({ name }).eq('id', id);
+    if (error) throw error;
+    toast('شهر ذخیره شد.');
+    reload();
+  })));
+  body.querySelectorAll('[data-city-del]').forEach(b => b.addEventListener('click', () => guard(async () => {
+    if (!confirm(`شهر «${b.dataset.name}» حذف شود؟`)) return;
+    const { error } = await db.from('cities').delete().eq('id', b.dataset.cityDel);
+    if (error) throw error;
+    toast('شهر حذف شد.');
+    reload();
+  })));
+}
