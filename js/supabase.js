@@ -102,9 +102,21 @@ const jalaliFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
 });
 
 export function formatJalali(isoDate) {
-  if (!isoDate) return '—';
-  // نیمه‌شب UTC برای جلوگیری از جابه‌جایی روز
-  return jalaliFormatter.format(new Date(isoDate + 'T12:00:00Z'));
+  if (isoDate === null || isoDate === undefined || isoDate === '') return '—';
+
+  // تاریخ‌های ساده (YYYY-MM-DD) را در میانه روز UTC می‌خوانیم تا روز جابه‌جا نشود؛
+  // تاریخ‌های دارای ساعت مثل created_at را بدون افزودن ساعت اضافی parse می‌کنیم.
+  const value = isoDate instanceof Date ? isoDate : String(isoDate);
+  const date = value instanceof Date
+    ? value
+    : new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00Z` : value);
+
+  if (!Number.isFinite(date.getTime())) return 'تاریخ نامشخص';
+  try {
+    return jalaliFormatter.format(date);
+  } catch (error) {
+    return 'تاریخ نامشخص';
+  }
 }
 
 // ---- عدد فارسی ----
