@@ -1,4 +1,4 @@
-// شادروان - حساب کاربری: ورود، ثبت‌نام، خروج، بازیابی و تعیین رمز جدید
+// آخرت - حساب کاربری: ورود، ثبت‌نام، خروج، بازیابی و تعیین رمز جدید
 // همه‌چیز با Supabase Auth انجام می‌شود. اطلاعات ورود کاربران در اختیار دیگران قرار نمی‌گیرد.
 
 import { requireDb, dbErrorMessage } from './supabase.js';
@@ -19,7 +19,6 @@ function shell(inner) {
 
 function brandHead(title) {
   return `<div class="auth-brand">
-      <img src="assets/images/logo.png" alt="" width="64" height="64" />
       <h1>${esc(title)}</h1>
     </div>`;
 }

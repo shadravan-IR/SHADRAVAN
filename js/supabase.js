@@ -1,4 +1,4 @@
-// شادروان - اتصال به Supabase و ابزارهای تاریخ شمسی
+// آخرت - اتصال به Supabase و ابزارهای تاریخ شمسی
 // ماژول: ES Module - بدون نیاز به bundler
 
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -26,6 +26,12 @@ export function requireDb() {
 
 // ---- پیام‌های خطای دیتابیس به فارسی ----
 const ERROR_MAP = {
+  consent_required: 'برای ثبت یادبود باید قوانین و حریم خصوصی را بپذیرید.',
+  invalid_phone: 'شماره موبایل معتبر نیست (مثال: 09121234567).',
+  invalid_category: 'دسته‌بندی انتخاب‌شده معتبر نیست.',
+  burial_too_long: 'هر یک از فیلدهای محل دفن حداکثر ۲۰ نویسه باشد.',
+  invalid_surah: 'شماره سوره نامعتبر است.',
+  reason_required: 'علت گزارش را انتخاب کنید.',
   rate_limited: 'تعداد ثبت‌ها در یک دقیقه زیاد است. کمی صبر کنید.',
   memorial_not_found: 'این یادبود یافت نشد یا هنوز تأیید نشده است.',
   activity_disabled: 'این عمل عبادی برای این یادبود فعال نیست.',

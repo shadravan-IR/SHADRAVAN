@@ -1,9 +1,10 @@
-// شادروان - فرم ثبت یادبود متوفی
+// آخرت - فرم ثبت یادبود متوفی
 // تاریخ‌ها شمسی انتخاب می‌شوند و در مرورگر به میلادی تبدیل می‌شوند.
 // ثبت نهایی از طریق RPC سمت سرور اعتبارسنجی و در وضعیت «در انتظار تأیید» ذخیره می‌شود.
 
 import { requireDb, jalaliToGregorian, dbErrorMessage } from './supabase.js';
-import { $, esc, setView, loader, toast, loadGeo, fillProvinceSelect, fillCitySelect, memorialUrl, copyText } from './ui.js';
+import { $, esc, setView, loader, toast, loadGeo, fillProvinceSelect, fillCitySelect, memorialUrl, copyText, ICON } from './ui.js';
+import { normalizePhone } from './extras.js';
 import { ACTIVITY_LABELS, PRAYER_LABELS } from './contributions.js';
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -71,6 +72,8 @@ export async function renderRegister() {
   setView(loader());
   const geo = await loadGeo();
   const t = todayJalali();
+  const catRes = await requireDb().from('app_categories').select('key,label').eq('active', true).order('sort');
+  const cats = catRes.data?.length ? catRes.data : [{ key: 'general', label: 'یادبود عمومی' }];
 
   setView(`
     <section class="section">
@@ -97,12 +100,36 @@ export async function renderRegister() {
           <div class="field"><label for="f_slug">نام لینک (انگلیسی، اختیاری)</label>
             <input class="input" id="f_slug" name="slug" maxlength="60" placeholder="ali-rezaei" dir="ltr" />
             <span class="hint">فقط حروف انگلیسی کوچک، عدد و خط تیره. اگر خالی بماند، لینکی تصادفی ساخته می‌شود.</span></div>
-          <div class="field"><label for="f_img">تصویر (اختیاری، حداکثر ۲ مگابایت)</label>
-            <input class="input" type="file" id="f_img" accept="image/jpeg,image/png,image/webp" /></div>
+          <div class="field full">
+            <label>تصویر متوفی (اختیاری، حداکثر ۲ مگابایت)</label>
+            <div class="photo-pick">
+              <div class="photo-preview" id="photoPrev" aria-live="polite">${ICON.person}</div>
+              <div class="photo-pick-ctl">
+                <label class="btn" for="f_img">انتخاب عکس</label>
+                <input type="file" id="f_img" class="visually-hidden" accept="image/jpeg,image/png,image/webp" />
+                <span class="hint" id="photoName">هیچ عکسی انتخاب نشده است</span>
+              </div>
+            </div>
+          </div>
           <div class="field full"><label for="f_text">متن یادبود (اختیاری)</label>
             <textarea class="input" id="f_text" name="memorial_text" maxlength="2000"></textarea></div>
           <div class="field"><label for="f_sub">نام ثبت‌کننده (اختیاری)</label>
             <input class="input" id="f_sub" name="submitter_name" maxlength="100" /></div>
+          <div class="field"><label for="f_phone">شماره موبایل ثبت‌کننده *</label>
+            <input class="input" id="f_phone" name="submitter_phone" dir="ltr" inputmode="numeric" maxlength="14" placeholder="09121234567" />
+            <span class="hint">فقط برای بررسی درخواست‌های حذف و توسط مدیر استفاده می‌شود و در صفحه عمومی نمایش داده نمی‌شود.</span></div>
+          <div class="field"><label for="f_cat">دسته‌بندی</label>
+            <select class="select" id="f_cat" name="category">
+              ${cats.map(c => `<option value="${esc(c.key)}" ${c.key === 'general' ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+            </select></div>
+          <div class="field full burial-form">
+            <label>اطلاعات محل دفن (اختیاری)</label>
+            <div class="burial-inputs">
+              <input class="input" id="f_bsec" name="burial_section" maxlength="20" placeholder="قطعه" aria-label="قطعه" />
+              <input class="input" id="f_brow" name="burial_row" maxlength="20" placeholder="ردیف" aria-label="ردیف" />
+              <input class="input" id="f_bgrv" name="burial_grave" maxlength="20" placeholder="شماره قبر" aria-label="شماره قبر" />
+            </div>
+            <span class="hint">هر سه فیلد اختیاری هستند. خالی ماندن آن‌ها مانع ثبت یادبود نمی‌شود.</span></div>
 
           <div class="field full">
             <label>انتخاب اعمال عبادی</label>
@@ -121,8 +148,12 @@ export async function renderRegister() {
             </div>
           </div>
         </div>
+        <label class="check consent">
+          <input type="checkbox" id="f_consent" />
+          <span>قوانین و حریم خصوصی را <a href="#/rules" target="_blank" rel="noopener">مطالعه کردم</a> و می‌پذیرم</span>
+        </label>
         <div class="form-actions">
-          <button type="submit" class="btn btn-gold" id="regSubmit">ثبت یادبود</button>
+          <button type="submit" class="btn btn-gold" id="regSubmit" disabled>ثبت یادبود</button>
           <a class="btn" href="#/">انصراف</a>
         </div>
         <p class="hint" style="margin-top:1rem">پس از ثبت، یادبود بلافاصله منتشر می‌شود و لینک اختصاصی آن نمایش داده خواهد شد.</p>
@@ -150,6 +181,26 @@ export async function renderRegister() {
   });
 
   $('#regForm').addEventListener('submit', e => onSubmit(e, geo));
+
+  // ثبت فقط پس از پذیرش قوانین (در سرور هم بررسی می‌شود)
+  const consent = $('#f_consent');
+  const syncSubmit = () => { $('#regSubmit').disabled = !consent.checked || geo.empty; };
+  consent.addEventListener('change', syncSubmit);
+  syncSubmit();
+
+  // پیش‌نمایش عکس انتخاب‌شده
+  $('#f_img').addEventListener('change', e => {
+    const file = e.target.files[0];
+    const prev = $('#photoPrev');
+    if (!file) {
+      prev.innerHTML = ICON.person; $('#photoName').textContent = 'هیچ عکسی انتخاب نشده است';
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) { toast('حجم تصویر بیش از ۲ مگابایت است.', 'error'); e.target.value = ''; return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { toast('فقط تصاویر JPG، PNG یا WebP مجاز است.', 'error'); e.target.value = ''; return; }
+    prev.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="پیش‌نمایش تصویر متوفی" />`;
+    $('#photoName').textContent = file.name;
+  });
 }
 
 async function uploadImage(file) {
@@ -186,6 +237,16 @@ async function onSubmit(e, geo) {
     return;
   }
 
+  const phone = normalizePhone(val('submitter_phone'));
+  if (!/^09\d{9}$/.test(phone)) {
+    toast('شماره موبایل معتبر وارد کنید (مثال: 09121234567).', 'error');
+    return;
+  }
+  if (!$('#f_consent').checked) {
+    toast('برای ثبت یادبود، قوانین و حریم خصوصی را بپذیرید.', 'error');
+    return;
+  }
+
   const activities = [];
   for (const cb of form.querySelectorAll('[data-act]')) {
     if (!cb.checked) continue;
@@ -217,6 +278,12 @@ async function onSubmit(e, geo) {
       slug: val('slug') || null,
       memorial_text: val('memorial_text') || null,
       submitter_name: val('submitter_name') || null,
+      submitter_phone: phone,
+      consent: 'true',
+      category: val('category') || 'general',
+      burial_section: val('burial_section') || null,
+      burial_row: val('burial_row') || null,
+      burial_grave: val('burial_grave') || null,
       image_url: imageUrl,
       activities,
     };

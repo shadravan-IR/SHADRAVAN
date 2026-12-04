@@ -1,4 +1,4 @@
-// شادروان - پنل مدیریت
+// آخرت - پنل مدیریت
 // احراز هویت با Supabase Auth. دسترسی نهایی را پایگاه داده (is_admin و RLS) کنترل می‌کند؛
 // بررسی‌های فرانت‌اند فقط برای تجربه کاربری است.
 
@@ -44,7 +44,6 @@ function renderLogin() {
       <div class="auth-wrap">
         <form class="glass auth-card" id="loginForm" novalidate>
           <div class="auth-brand">
-            <img src="assets/images/logo.png" alt="" width="56" height="56" />
             <h1>ورود مدیر</h1>
           </div>
           <p class="hint" style="text-align:center">این صفحه فقط برای مدیر سامانه است.</p>
@@ -97,6 +96,10 @@ const TABS = [
   ['stats', 'آمار'],
   ['settings', 'حمایت مالی و متن‌ها'],
   ['geo', 'استان و شهر'],
+  ['reports', 'گزارش‌های تخلف'],
+  ['deletions', 'درخواست‌های حذف'],
+  ['categories', 'دسته‌بندی‌ها'],
+  ['logs', 'گزارش اقدامات'],
 ];
 
 async function renderDashboard(session) {
@@ -105,7 +108,7 @@ async function renderDashboard(session) {
     <section class="admin-wrap">
       <div class="glass form-wrap" style="max-width:none">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem">
-          <h1 class="section-title" style="margin:0">پنل مدیریت شادروان</h1>
+          <h1 class="section-title" style="margin:0">پنل مدیریت آخرت</h1>
           <button class="btn btn-small" id="logoutBtn">خروج</button>
         </div>
         <div class="tabs" style="margin-top:1rem">
@@ -128,61 +131,269 @@ async function renderDashboard(session) {
     if (tab === 'stats') await tabStats(body);
     if (tab === 'settings') await tabSettings(body);
     if (tab === 'geo') await tabGeo(body);
+    if (tab === 'reports') await tabReports(body);
+    if (tab === 'deletions') await tabDeletions(body);
+    if (tab === 'categories') await tabCategories(body);
+    if (tab === 'logs') await tabLogs(body);
   } catch (err) {
     console.error(err);
     body.innerHTML = `<p class="hint">${esc(dbErrorMessage(err))}</p>`;
   }
 }
 
-// ---------- یادبودها (شامل نام پدر، فقط برای مدیر) ----------
+// ---------- یادبودها (نام پدر و تلفن ثبت‌کننده فقط برای مدیر) ----------
 async function tabMemorials(body, filter) {
   const db = requireDb();
-  const [{ data, error }, geo] = [await db.rpc('admin_list_deceased'), await loadGeo()];
-  if (error) throw error;
+  const [listRes, geo, surRes, catRes] = await Promise.all([
+    db.rpc('admin_list_deceased'),
+    loadGeo(),
+    db.from('memorial_surahs').select('deceased_id,surah_no').order('surah_no'),
+    db.from('app_categories').select('key,label').order('sort'),
+  ]);
+  if (listRes.error) throw listRes.error;
+  const data = listRes.data || [];
+  const cats = catRes.data || [];
   const provName = Object.fromEntries(geo.provinces.map(p => [p.id, p.name]));
   const cityName = Object.fromEntries(geo.cities.map(c => [c.id, c.name]));
-  const rows = (data || []).filter(m => filter === 'all' || m.status === 'pending');
+  const catName = Object.fromEntries(cats.map(c => [c.key, c.label]));
+  const surahsBy = {};
+  for (const r of (surRes.data || [])) (surahsBy[r.deceased_id] ||= []).push(r.surah_no);
+
+  let q = '';
+  let cat = '';
+  const listed = () => data.filter(m =>
+    (filter === 'all' || m.status === 'pending') &&
+    (!cat || m.category === cat) &&
+    (!q || `${m.first_name} ${m.last_name}`.includes(q)));
+
+  const rowHtml = m => {
+    const burial = [m.burial_section, m.burial_row, m.burial_grave].filter(Boolean).join(' / ');
+    const catOpts = cats.map(c => `<option value="${esc(c.key)}" ${c.key === m.category ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+    const surahs = (surahsBy[m.id] || []).map(n =>
+      `<span class="pill">${n} <button class="surah-x" type="button" data-rm-surah="${m.id}|${n}" aria-label="حذف سوره ${n}">×</button></span>`).join(' ');
+    return `
+      <tr>
+        <td>${esc(m.first_name)} ${esc(m.last_name)}<br/><a class="hint" href="#/memorial/${encodeURIComponent(m.slug)}">لینک یادبود</a></td>
+        <td>${esc(m.father_name)}</td>
+        <td dir="ltr">${esc(m.submitter_phone || '—')}</td>
+        <td>${formatJalali(m.birth_date)}</td>
+        <td>${formatJalali(m.death_date)}</td>
+        <td>${esc(provName[m.province_id] || '')} / ${esc(cityName[m.city_id] || '')}</td>
+        <td><select class="select" data-cat="${m.id}" aria-label="دسته‌بندی">${catOpts}</select></td>
+        <td>${esc(burial) || '—'}</td>
+        <td style="white-space:normal">${surahs || '—'}</td>
+        <td>${faNum(m.salavat_count)}</td>
+        <td>${faNum(m.fatiha_count)}</td>
+        <td>${statusLabel(m.status)}</td>
+        <td style="white-space:normal">
+          ${m.status !== 'approved' ? `<button class="btn btn-small" data-set="${m.id}" data-status="approved">تأیید</button>` : ''}
+          ${m.status !== 'rejected' ? `<button class="btn btn-small" data-set="${m.id}" data-status="rejected">رد</button>` : ''}
+          <button class="btn btn-small" data-bur-toggle="${m.id}">محل دفن</button>
+          <button class="btn btn-small" data-del="${m.id}">حذف</button>
+        </td>
+      </tr>
+      <tr data-sub="${m.id}" hidden>
+        <td colspan="13">
+          <div class="burial-inputs admin-bur">
+            <input class="input" data-bs="${m.id}" value="${esc(m.burial_section || '')}" placeholder="قطعه" maxlength="20" aria-label="قطعه" />
+            <input class="input" data-br="${m.id}" value="${esc(m.burial_row || '')}" placeholder="ردیف" maxlength="20" aria-label="ردیف" />
+            <input class="input" data-bg="${m.id}" value="${esc(m.burial_grave || '')}" placeholder="شماره قبر" maxlength="20" aria-label="شماره قبر" />
+            <button class="btn btn-small" type="button" data-bur-save="${m.id}">ذخیره محل دفن</button>
+          </div>
+        </td>
+      </tr>`;
+  };
 
   body.innerHTML = `
-    <p class="hint">${faNum(rows.length)} مورد</p>
+    <div class="amount-row" style="margin:.9rem 0">
+      <input class="input" id="admQ" type="search" placeholder="جستجوی نام…" aria-label="جستجوی نام" style="max-width:260px" />
+      <select class="select" id="admCat" aria-label="فیلتر دسته‌بندی" style="max-width:240px">
+        <option value="">همه دسته‌ها</option>
+        ${cats.map(c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join('')}
+      </select>
+    </div>
+    <p class="hint" id="admCount"></p>
     <div class="table-wrap"><table class="tbl">
       <thead><tr>
-        <th>نام</th><th>نام پدر</th><th>تولد</th><th>وفات</th><th>استان / شهر</th>
-        <th>صلوات</th><th>فاتحه</th><th>وضعیت</th><th>عملیات</th>
+        <th>نام</th><th>نام پدر</th><th>تلفن ثبت‌کننده</th><th>تولد</th><th>وفات</th><th>استان / شهر</th>
+        <th>دسته‌بندی</th><th>محل دفن</th><th>سوره‌ها</th><th>صلوات</th><th>فاتحه</th><th>وضعیت</th><th>عملیات</th>
       </tr></thead>
-      <tbody>
-        ${rows.length ? rows.map(m => `
-          <tr>
-            <td>${esc(m.first_name)} ${esc(m.last_name)}<br/><a class="hint" href="#/memorial/${encodeURIComponent(m.slug)}">لینک یادبود</a></td>
-            <td>${esc(m.father_name)}</td>
-            <td>${formatJalali(m.birth_date)}</td>
-            <td>${formatJalali(m.death_date)}</td>
-            <td>${esc(provName[m.province_id] || '')} / ${esc(cityName[m.city_id] || '')}</td>
-            <td>${faNum(m.salavat_count)}</td>
-            <td>${faNum(m.fatiha_count)}</td>
-            <td>${statusLabel(m.status)}</td>
-            <td style="white-space:normal">
-              ${m.status !== 'approved' ? `<button class="btn btn-small" data-set="${m.id}" data-status="approved">تأیید</button>` : ''}
-              ${m.status !== 'rejected' ? `<button class="btn btn-small" data-set="${m.id}" data-status="rejected">رد</button>` : ''}
-              <button class="btn btn-small" data-del="${m.id}">حذف</button>
-            </td>
-          </tr>`).join('') : `<tr><td colspan="9" class="hint">موردی برای نمایش نیست.</td></tr>`}
-      </tbody>
+      <tbody id="admRows"></tbody>
     </table></div>`;
 
-  body.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', async () => {
-    const { error: e } = await requireDb().rpc('admin_set_status', { p_id: b.dataset.set, p_status: b.dataset.status });
+  const drawRows = () => {
+    const rows = listed();
+    $('#admCount').textContent = `${faNum(rows.length)} مورد`;
+    $('#admRows').innerHTML = rows.length ? rows.map(rowHtml).join('')
+      : '<tr><td colspan="13" class="hint">موردی برای نمایش نیست.</td></tr>';
+    bindRows();
+  };
+  const reload = () => tabMemorials(body, filter);
+
+  const bindRows = () => {
+    body.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', async () => {
+      const { error: e } = await requireDb().rpc('admin_set_status', { p_id: b.dataset.set, p_status: b.dataset.status });
+      if (e) return toast(dbErrorMessage(e), 'error');
+      toast('وضعیت به‌روز شد.');
+      reload();
+    }));
+    body.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('این یادبود و همه مشارکت‌ها و درخواست‌های وابسته‌اش حذف شود؟ این کار برگشت‌پذیر نیست.')) return;
+      const { error: e } = await requireDb().rpc('admin_delete_deceased', { p_id: b.dataset.del });
+      if (e) return toast(dbErrorMessage(e), 'error');
+      toast('حذف شد.');
+      reload();
+    }));
+    body.querySelectorAll('[data-cat]').forEach(sel => sel.addEventListener('change', async () => {
+      const { error: e } = await requireDb().rpc('admin_set_category', { p_id: sel.dataset.cat, p_category: sel.value });
+      if (e) return toast(dbErrorMessage(e), 'error');
+      toast('دسته‌بندی ذخیره شد.');
+    }));
+    body.querySelectorAll('[data-bur-toggle]').forEach(b => b.addEventListener('click', () => {
+      const row = body.querySelector(`tr[data-sub="${b.dataset.burToggle}"]`);
+      if (row) row.hidden = !row.hidden;
+    }));
+    body.querySelectorAll('[data-bur-save]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.burSave;
+      const { error: e } = await requireDb().rpc('admin_update_burial', {
+        p_id: id,
+        p_section: body.querySelector(`[data-bs="${id}"]`).value.trim() || null,
+        p_row: body.querySelector(`[data-br="${id}"]`).value.trim() || null,
+        p_grave: body.querySelector(`[data-bg="${id}"]`).value.trim() || null,
+      });
+      if (e) return toast(dbErrorMessage(e), 'error');
+      toast('محل دفن ذخیره شد.');
+      reload();
+    }));
+    body.querySelectorAll('[data-rm-surah]').forEach(b => b.addEventListener('click', async () => {
+      const [id, n] = b.dataset.rmSurah.split('|');
+      if (!confirm(`سوره ${n} از این یادبود حذف شود؟`)) return;
+      const { error: e } = await requireDb().rpc('admin_remove_surah', { p_deceased: id, p_surah: Number(n) });
+      if (e) return toast(dbErrorMessage(e), 'error');
+      toast('سوره حذف شد.');
+      reload();
+    }));
+  };
+
+  body.querySelector('#admQ').addEventListener('input', e => { q = e.target.value.trim(); drawRows(); });
+  body.querySelector('#admCat').addEventListener('change', e => { cat = e.target.value; drawRows(); });
+  drawRows();
+}
+
+// ---------- گزارش‌های تخلف ----------
+async function tabReports(body) {
+  const { data, error } = await requireDb().rpc('admin_list_reports');
+  if (error) throw error;
+  const rows = data || [];
+  const st = { pending: 'در انتظار', resolved: 'بررسی شد', dismissed: 'رد شد' };
+  body.innerHTML = `
+    <p class="hint">${faNum(rows.length)} گزارش</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>یادبود</th><th>علت</th><th>توضیح</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr></thead>
+      <tbody>${rows.length ? rows.map(r => `
+        <tr>
+          <td><a href="#/memorial/${encodeURIComponent(r.slug)}">${esc(r.first_name)} ${esc(r.last_name)}</a></td>
+          <td>${esc(r.reason)}</td>
+          <td style="white-space:normal">${esc(r.details || '—')}</td>
+          <td>${st[r.status] || esc(r.status)}</td>
+          <td>${formatJalali(r.created_at)}</td>
+          <td>${r.status === 'pending'
+            ? `<button class="btn btn-small" data-rep="${r.id}" data-st="resolved">بررسی شد</button>
+               <button class="btn btn-small" data-rep="${r.id}" data-st="dismissed">رد گزارش</button>` : '—'}</td>
+        </tr>`).join('') : '<tr><td colspan="6" class="hint">گزارشی ثبت نشده است.</td></tr>'}</tbody>
+    </table></div>`;
+  body.querySelectorAll('[data-rep]').forEach(b => b.addEventListener('click', async () => {
+    const { error: e } = await requireDb().rpc('admin_resolve_report', { p_id: Number(b.dataset.rep), p_status: b.dataset.st });
     if (e) return toast(dbErrorMessage(e), 'error');
-    toast('وضعیت به‌روز شد.');
-    tabMemorials(body, filter);
+    toast('ثبت شد.');
+    tabReports(body);
   }));
-  body.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('این یادبود و همه مشارکت‌های آن حذف شود؟')) return;
-    const { error: e } = await requireDb().rpc('admin_delete_deceased', { p_id: b.dataset.del });
+}
+
+// ---------- درخواست‌های حذف ----------
+async function tabDeletions(body) {
+  const { data, error } = await requireDb().rpc('admin_list_deletion_requests');
+  if (error) throw error;
+  const rows = data || [];
+  const st = { pending: 'در انتظار', approved: 'حذف شد', rejected: 'رد شد' };
+  body.innerHTML = `
+    <p class="hint">${faNum(rows.length)} درخواست. حذف فقط با تأیید شما انجام می‌شود.</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>یادبود</th><th>تلفن درخواست‌دهنده</th><th>توضیح</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr></thead>
+      <tbody>${rows.length ? rows.map(r => `
+        <tr>
+          <td><a href="#/memorial/${encodeURIComponent(r.slug)}">${esc(r.first_name)} ${esc(r.last_name)}</a></td>
+          <td dir="ltr">${esc(r.requester_phone)}</td>
+          <td style="white-space:normal">${esc(r.reason || '—')}</td>
+          <td>${st[r.status] || esc(r.status)}</td>
+          <td>${formatJalali(r.created_at)}</td>
+          <td>${r.status === 'pending'
+            ? `<button class="btn btn-small" data-del-req="${r.id}" data-approve="1">تأیید و حذف یادبود</button>
+               <button class="btn btn-small" data-del-req="${r.id}" data-approve="0">رد درخواست</button>` : '—'}</td>
+        </tr>`).join('') : '<tr><td colspan="6" class="hint">درخواستی ثبت نشده است.</td></tr>'}</tbody>
+    </table></div>`;
+  body.querySelectorAll('[data-del-req]').forEach(b => b.addEventListener('click', async () => {
+    const approve = b.dataset.approve === '1';
+    if (approve && !confirm('یادبود و همه داده‌های وابسته حذف شود؟ این کار برگشت‌پذیر نیست.')) return;
+    const { error: e } = await requireDb().rpc('admin_resolve_deletion', { p_id: Number(b.dataset.delReq), p_approve: approve });
     if (e) return toast(dbErrorMessage(e), 'error');
-    toast('حذف شد.');
-    tabMemorials(body, filter);
+    toast(approve ? 'یادبود حذف شد.' : 'درخواست رد شد.');
+    tabDeletions(body);
   }));
+}
+
+// ---------- دسته‌بندی‌ها (برچسب، ترتیب، نمایش) ----------
+async function tabCategories(body) {
+  const { data, error } = await requireDb().from('app_categories').select('key,label,sort,active').order('sort');
+  if (error) throw error;
+  body.innerHTML = `
+    <p class="hint">کاشی «یادبودهای موجود» همیشه نمایش داده می‌شود و در این فهرست نیست. دسته‌های غیرفعال از صفحه اصلی پنهان می‌شوند.</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>کلید</th><th>عنوان</th><th>ترتیب</th><th>فعال</th><th>ذخیره</th></tr></thead>
+      <tbody>${(data || []).map(c => `
+        <tr>
+          <td dir="ltr">${esc(c.key)}</td>
+          <td><input class="input" data-lbl="${esc(c.key)}" value="${esc(c.label)}" maxlength="60" /></td>
+          <td><input class="input" type="number" min="0" max="99" data-sort="${esc(c.key)}" value="${c.sort}" style="width:90px" /></td>
+          <td><input type="checkbox" data-act="${esc(c.key)}" ${c.active ? 'checked' : ''} /></td>
+          <td><button class="btn btn-small" data-cat-save="${esc(c.key)}">ذخیره</button></td>
+        </tr>`).join('')}</tbody>
+    </table></div>`;
+  body.querySelectorAll('[data-cat-save]').forEach(b => b.addEventListener('click', async () => {
+    const key = b.dataset.catSave;
+    const { error: e } = await requireDb().rpc('admin_update_category', {
+      p_key: key,
+      p_label: body.querySelector(`[data-lbl="${key}"]`).value.trim(),
+      p_sort: Number(body.querySelector(`[data-sort="${key}"]`).value),
+      p_active: body.querySelector(`[data-act="${key}"]`).checked,
+    });
+    if (e) return toast(dbErrorMessage(e), 'error');
+    toast('ذخیره شد.');
+  }));
+}
+
+// ---------- گزارش اقدامات مدیریت ----------
+async function tabLogs(body) {
+  const { data, error } = await requireDb().rpc('admin_list_logs', { p_limit: 200 });
+  if (error) throw error;
+  const rows = data || [];
+  const act = {
+    memorial_deleted: 'حذف یادبود', deletion_approved: 'تأیید حذف', deletion_rejected: 'رد درخواست حذف',
+    report_resolved: 'بررسی گزارش', report_dismissed: 'رد گزارش', burial_updated: 'ویرایش محل دفن',
+    category_changed: 'تغییر دسته‌بندی', surah_removed: 'حذف سوره', category_updated: 'ویرایش دسته‌بندی',
+  };
+  body.innerHTML = `
+    <p class="hint">${faNum(rows.length)} رویداد (آخرین ۲۰۰ مورد)</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>زمان</th><th>اقدام</th><th>هدف</th><th>جزئیات</th></tr></thead>
+      <tbody>${rows.length ? rows.map(r => `
+        <tr>
+          <td>${formatJalali(r.created_at)}</td>
+          <td>${esc(act[r.action] || r.action)}</td>
+          <td dir="ltr">${esc(r.target || '—')}</td>
+          <td dir="ltr" style="white-space:normal">${esc(r.details ? JSON.stringify(r.details) : '—')}</td>
+        </tr>`).join('') : '<tr><td colspan="4" class="hint">رویدادی ثبت نشده است.</td></tr>'}</tbody>
+    </table></div>`;
 }
 
 function statusLabel(s) {

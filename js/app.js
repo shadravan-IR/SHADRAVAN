@@ -1,7 +1,9 @@
-// شادروان - مسیریاب و صفحات عمومی
+// آخرت - مسیریاب و صفحات عمومی
 
 import { supabase, requireDb, dbErrorMessage, isConfigured, formatJalali } from './supabase.js';
 import { upcomingAnniversaries, todayTehran } from './jalali.js';
+import { initTheme, toggleTheme } from './ui.js';
+import { renderRules } from './extras.js';
 import {
   $, $$, esc, ICON, setView, loader, emptyState, memorialCard, memorialGrid, annRow, adSlot, honorOf,
   loadGeo, fillProvinceSelect, fillCitySelect, copyText
@@ -84,6 +86,7 @@ async function route() {
     if (r === 'anniversaries') return await renderAnniversaries();
     if (r === 'worship') return renderWorship();
     if (r === 'support') return await renderSupport();
+    if (r === 'rules') return renderRules();
     if (r === 'about') return await renderAbout();
     if (r === 'guide') return renderGuide();
     if (r === 'contact') return renderContact();
@@ -96,6 +99,8 @@ async function route() {
   }
 }
 window.addEventListener('hashchange', route);
+initTheme();
+$('#themeBtn')?.addEventListener('click', toggleTheme);
 route();
 
 // لینک بازیابی رمز عبور: کاربر را به فرم تعیین رمز جدید می‌بریم
@@ -117,7 +122,7 @@ const QUICK = [
 const MOBILE_TILES = [
   ['#/register', 'ثبت یادبود متوفی', ICON.pen],
   ['#/support', 'حمایت مالی', ICON.heart],
-  ['#/', 'خانه', ICON.home],
+  ['#/search', 'جستجوی متوفیان', ICON.search],
   ['#/anniversaries', 'سالگرد درگذشتگان', ICON.calendar],
 ];
 
@@ -125,15 +130,35 @@ const MOBILE_TILES = [
 // برای فعال‌سازی مقدار را true کنید.
 const SHOW_TRIBUTE_BANNER = false;
 
+const DEFAULT_CATS = [
+  { key: 'general', label: 'یادبود عمومی' },
+  { key: 'artists', label: 'یادبود هنرمندان' },
+  { key: 'athletes', label: 'یادبود ورزشکاران' },
+  { key: 'martyrs', label: 'یادبود شهدا' },
+  { key: 'other', label: 'سایر یادبودها' },
+];
+const CAT_ICONS = { general: ICON.candle, artists: ICON.palette, athletes: ICON.trophy, martyrs: ICON.flag, other: ICON.spark, all: ICON.grid };
+
+// شش کاشی دسته‌بندی: کاشی «یادبودهای موجود» دومین کاشی است و همه یادبودها را نشان می‌دهد
+function categoryTiles(rows) {
+  const list = rows.length ? rows : DEFAULT_CATS;
+  const tiles = [list[0], { key: 'all', label: 'یادبودهای موجود' }, ...list.slice(1)].filter(Boolean).slice(0, 6);
+  return tiles.map(t => {
+    const href = t.key === 'all' ? '#/search' : `#/search?cat=${encodeURIComponent(t.key)}`;
+    return `<a class="cat-tile" href="${href}"><span class="cat-ico" aria-hidden="true">${CAT_ICONS[t.key] || ICON.spark}</span><span>${esc(t.label)}</span></a>`;
+  }).join('');
+}
+
 async function renderHome() {
   setView(loader());
   const db = requireDb();
-  const [latestRes, popularRes, annRes, upRes, geo] = await Promise.all([
+  const [latestRes, popularRes, annRes, upRes, geo, catRes] = await Promise.all([
     db.from('deceased_public').select(PUBLIC_COLS).order('created_at', { ascending: false }).limit(6),
     db.from('deceased_public').select(PUBLIC_COLS).order('salavat_count', { ascending: false }).limit(6),
     db.rpc('get_anniversaries'),
     db.from('deceased_public').select('id,slug,first_name,last_name,gender,birth_date,death_date,image_url').limit(500),
     loadGeo(),
+    db.from('app_categories').select('key,label').eq('active', true).order('sort'),
   ]);
   if (latestRes.error) throw latestRes.error;
   if (popularRes.error) throw popularRes.error;
@@ -143,11 +168,12 @@ async function renderHome() {
   const anns = annRes.error ? [] : (annRes.data || []);
   const upcoming = upRes.error ? [] : upcomingAnniversaries(upRes.data || [], todayTehran(), 60).slice(0, 3);
   const latestAll = latestRes.data || [];
+  const cats = categoryTiles(catRes.error ? [] : (catRes.data || []));
   const popular = popularRes.data || [];
 
   setView(`
-    <div class="d-only">${desktopHome(anns, latestAll, popular)}</div>
-    <div class="m-only">${mobileHome(latestAll.slice(0, 3), popular, upcoming)}</div>`);
+    <div class="d-only">${desktopHome(anns, latestAll, popular, cats)}</div>
+    <div class="m-only">${mobileHome(latestAll.slice(0, 3), popular, upcoming, cats)}</div>`);
 
   // ---- دسکتاپ (بدون تغییر) ----
   fillProvinceSelect($('#hp'), geo.provinces);
@@ -171,12 +197,12 @@ async function renderHome() {
   initCarousel();
 }
 
-function desktopHome(anns, latest, popular) {
+function desktopHome(anns, latest, popular, cats) {
   return `
     <section class="hero" aria-labelledby="heroTitle">
       <div class="hero-inner">
         <div class="hero-text">
-          <h1 id="heroTitle">شادروان</h1>
+          <h1 id="heroTitle">آخرت</h1>
           <p class="slogan">یادی ماندگار، دعایی از دل</p>
           <p class="hint">سامانه‌ای برای یاد عزیزان رفته؛ ثبت صلوات، فاتحه، قرآن و دعا، و سهیم شدن دیگران در آن.</p>
           <form class="hero-search" id="homeSearch" role="search">
@@ -186,7 +212,6 @@ function desktopHome(anns, latest, popular) {
             <button class="btn btn-gold" type="submit">جستجو</button>
           </form>
         </div>
-        <div class="hero-logo"><img src="assets/images/logo.png" alt="لوگوی شادروان" width="190" height="190" /></div>
       </div>
     </section>
 
@@ -194,6 +219,8 @@ function desktopHome(anns, latest, popular) {
       ${QUICK.map(([href, label, icon]) => `
         <a class="quick-tile" href="${href}"><span class="ico">${icon}</span>${label}</a>`).join('')}
     </nav>
+
+    <section class="cat-wrap" aria-label="دسته‌بندی‌ها"><div class="cat-grid">${cats}</div></section>
 
     <div class="home-cols">
       <section class="glass panel" aria-labelledby="annTitle">
@@ -222,16 +249,16 @@ function desktopHome(anns, latest, popular) {
         <p class="hint">نام و تاریخ‌های عزیزتان را ثبت کنید تا لینک اختصاصی یادبودشان ساخته شود.</p>
         <div class="form-actions" style="justify-content:center">
           <a class="btn btn-gold" href="#/register">ثبت یادبود جدید</a>
-          <a class="btn" href="#/support">حمایت از شادروان</a>
+          <a class="btn" href="#/support">حمایت از آخرت</a>
         </div>
       </div>
     </section>`;
 }
 
-function mobileHome(latest, popular, upcoming) {
+function mobileHome(latest, popular, upcoming, cats) {
   return `
     <section class="m-hero" aria-labelledby="mHeroTitle">
-      <h1 id="mHeroTitle">شادروان</h1>
+      <h1 id="mHeroTitle">آخرت</h1>
       <p class="slogan">یادی ماندگار، دعایی از دل</p>
       <span class="m-underline" aria-hidden="true"></span>
     </section>
@@ -244,6 +271,8 @@ function mobileHome(latest, popular, upcoming) {
     <nav class="m-quick" aria-label="دسترسی سریع">
       ${MOBILE_TILES.map(([href, label, icon]) => `<a class="m-tile" href="${href}">${icon}<span>${label}</span></a>`).join('')}
     </nav>
+
+    <section class="cat-wrap" aria-label="دسته‌بندی‌ها"><div class="cat-grid">${cats}</div></section>
 
     <section class="m-card" aria-labelledby="mAnnTitle">
       <div class="m-card-head">
@@ -324,7 +353,9 @@ async function renderSearch(params) {
   const q = params.get('q') || '';
   const p = params.get('p') || '';
   const c = params.get('c') || '';
+  const cat = params.get('cat') || '';
   const sort = params.get('sort') || 'new';
+  const catRes = await requireDb().from('app_categories').select('key,label').order('sort');
 
   setView(`
     <section class="section">
@@ -334,6 +365,7 @@ async function renderSearch(params) {
           <input id="sq" class="input" type="search" value="${esc(q)}" /></div>
         <div class="field"><label for="sp">استان</label><select id="sp" class="select"></select></div>
         <div class="field"><label for="sc">شهر</label><select id="sc" class="select"></select></div>
+        <div class="field"><label for="scat">دسته‌بندی</label><select id="scat" class="select"></select></div>
         <div class="field"><label for="ss">مرتب‌سازی</label>
           <select id="ss" class="select">
             <option value="new" ${sort === 'new' ? 'selected' : ''}>جدیدترین</option>
@@ -349,12 +381,15 @@ async function renderSearch(params) {
   $('#sp').value = p;
   fillCitySelect($('#sc'), geo.cities, p, 'همه شهرها');
   $('#sc').value = c;
+  $('#scat').innerHTML = '<option value="">همه دسته‌ها</option>' + (catRes.data || []).map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('');
+  $('#scat').value = cat;
   $('#sp').addEventListener('change', e => fillCitySelect($('#sc'), geo.cities, e.target.value));
   $('#sgo').addEventListener('click', () => {
     const qs = new URLSearchParams();
     if ($('#sq').value.trim()) qs.set('q', $('#sq').value.trim());
     if ($('#sp').value) qs.set('p', $('#sp').value);
     if ($('#sc').value) qs.set('c', $('#sc').value);
+    if ($('#scat').value) qs.set('cat', $('#scat').value);
     qs.set('sort', $('#ss').value);
     location.hash = '#/search?' + qs;
   });
@@ -366,6 +401,7 @@ async function renderSearch(params) {
   }
   if (p) query = query.eq('province_id', p);
   if (c) query = query.eq('city_id', c);
+  if (cat) query = query.eq('category', cat);
   if (sort === 'popular') query = query.order('salavat_count', { ascending: false });
   else if (sort === 'death') query = query.order('death_date', { ascending: false });
   else query = query.order('created_at', { ascending: false });
@@ -412,7 +448,7 @@ async function renderSupport() {
   const s = data || {};
   setView(`
     <section class="section">
-      <h1 class="section-title">حمایت از توسعه شادروان</h1>
+      <h1 class="section-title">حمایت از توسعه آخرت</h1>
       <div class="glass support">
         <p>${esc(s.donation_text || 'حمایت‌های مالی شما صرف توسعه، نگهداری و بهبود این سامانه می‌شود. سپاسگزاریم.')}</p>
         ${s.card_number ? `

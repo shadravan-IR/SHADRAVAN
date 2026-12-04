@@ -1,9 +1,9 @@
-// شادروان - Service Worker (PWA)
+// آخرت - Service Worker (PWA)
 // فقط فایل‌های همین سایت کش می‌شوند. درخواست‌های Supabase و CDN هرگز کش نمی‌شوند،
 // تا داده‌های یادبود همیشه تازه بمانند.
 // استراتژی: network-first برای سرعت‌بخشی آفلاین و دریافت همیشگی نسخه جدید.
 
-const CACHE = 'shadvan-static-v3';
+const CACHE = 'akhrat-static-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
 

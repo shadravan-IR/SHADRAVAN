@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>شادروان | یادی ماندگار، دعایی از دل</title>
-  <meta name="description" content="شادروان؛ سامانه یادبود درگذشتگان برای ثبت صلوات، فاتحه، قرآن و دعا." />
+  <title>آخرت | یادی ماندگار، دعایی از دل</title>
+  <meta name="description" content="آخرت؛ سامانه یادبود درگذشتگان برای ثبت صلوات، فاتحه، قرآن و دعا." />
   <meta name="theme-color" content="#0b0d14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="شادروان" />
+  <meta name="apple-mobile-web-app-title" content="آخرت" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/images/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script>try{if(localStorage.getItem("akhrat-theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -25,9 +26,8 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       </button>
 
-      <a class="brand" id="brandLogo" href="#/" aria-label="شادروان - صفحه اصلی">
-        <img src="assets/images/logo.png" alt="لوگوی شادروان" width="40" height="40" />
-        <span class="brand-text">شادروان</span>
+      <a class="brand" id="brandLogo" href="#/" aria-label="آخرت - صفحه اصلی">
+        <span class="brand-text">آخرت</span>
       </a>
 
       <nav class="desk-nav" aria-label="ناوبری اصلی">
@@ -37,19 +37,22 @@
         <a href="#/support" data-route="support">حمایت مالی</a>
       </nav>
 
-      <div class="top-actions d-only">
-        <a class="icon-btn" id="accountBtn" href="#/account" data-route="account" aria-label="حساب کاربری">
+      <div class="top-actions">
+        <button class="icon-btn theme-toggle" id="themeBtn" type="button" aria-label="تغییر حالت روشن و تاریک" title="تغییر حالت">
+          <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        </button>
+        <a class="icon-btn d-only" id="accountBtn" href="#/account" data-route="account" aria-label="حساب کاربری">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
         </a>
       </div>
-      <a class="icon-btn m-search-btn mobile-only" href="#/search" aria-label="جستجوی متوفیان"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a>
     </div>
   </header>
 
   <div class="drawer-backdrop" id="backdrop"></div>
   <aside class="drawer" id="drawer" aria-hidden="true" aria-label="منوی اصلی">
     <div class="drawer-head">
-      <strong>منوی شادروان</strong>
+      <strong>منوی آخرت</strong>
       <button class="icon-btn" id="closeMenu" aria-label="بستن منو">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
@@ -59,12 +62,10 @@
       <a class="drawer-link" href="#/search" data-route="search">جستجوی متوفیان</a>
       <a class="drawer-link" href="#/anniversaries" data-route="anniversaries">سالگرد درگذشتگان</a>
       <a class="drawer-link" href="#/register" data-route="register">ثبت یادبود متوفی</a>
-      <a class="drawer-link" href="#/worship" data-route="worship">اعمال عبادی</a>
       <a class="drawer-link" href="#/support" data-route="support">حمایت مالی</a>
       <div class="drawer-sep" role="separator"></div>
       <a class="drawer-link" href="#/about" data-route="about">درباره ما</a>
-      <a class="drawer-link" href="#/guide" data-route="guide">راهنمای استفاده</a>
-      <a class="drawer-link" href="#/contact" data-route="contact">تماس با ما</a>
+      <a class="drawer-link" href="#/rules" data-route="rules">قوانین و حریم خصوصی</a>
       <a class="drawer-link" href="#/account" data-route="account">حساب کاربری</a>
     </nav>
   </aside>
@@ -75,7 +76,8 @@
 
   <footer class="footer">
     <div class="container">
-      <div class="brand-line">شادروان · یادی ماندگار، دعایی از دل</div>
+      <div class="brand-line">آخرت · یادی ماندگار، دعایی از دل</div>
+      <div class="footer-links"><a href="#/rules">قوانین و حریم خصوصی</a></div>
       <div class="designer-credit">Developer &amp; Designer: Sobhan Sameie</div>
     </div>
   </footer>

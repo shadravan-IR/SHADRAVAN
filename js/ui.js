@@ -1,4 +1,4 @@
-// شادروان - ابزارهای مشترک رابط کاربری
+// آخرت - ابزارهای مشترک رابط کاربری
 
 import { formatJalali, faNum, requireDb } from './supabase.js';
 
@@ -32,7 +32,10 @@ export const ICON = {
   spark: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
   shield: svg('<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/>'),
   star: svg('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/>'),
-  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.8 21.5c.8-4.6 4-7.2 8.2-7.2s7.4 2.6 8.2 7.2z"/></svg>',
+  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.8 21.5c.8-4.6 4-7.2 8.2-7.2s7.4 2.6 8.2 7.2z"/></svg>',  palette: svg('<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.7-.9 1.4-1.9-.4-1.1.3-2.1 1.5-2.1H17a4 4 0 0 0 4-4c0-4.4-4-9-9-9z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="16.5" cy="10.5" r="1.2"/>'),
+  trophy: svg('<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 20h8M10 17h4"/>'),
+  flag: svg('<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>'),
+  grid: svg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
 };
 
 // ---------- پیام کوتاه ----------
@@ -178,4 +181,28 @@ export function fillCitySelect(sel, cities, provinceId, placeholder = 'همه ش
   sel.innerHTML = `<option value="">${esc(placeholder)}</option>` +
     list.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   sel.disabled = !provinceId;
+}
+
+// ---------- حالت روشن / تاریک (انتخاب کاربر در مرورگر ذخیره می‌شود) ----------
+const THEME_KEY = 'akhrat-theme';
+export function currentTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+export function applyTheme(theme) {
+  if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  else document.documentElement.removeAttribute('data-theme');
+  const btn = document.getElementById('themeBtn');
+  if (btn) {
+    const next = theme === 'light' ? 'حالت تاریک' : 'حالت روشن';
+    btn.setAttribute('aria-label', 'تغییر به ' + next);
+    btn.setAttribute('title', 'تغییر به ' + next);
+  }
+}
+export function toggleTheme() {
+  const next = currentTheme() === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* مرورگر ذخیره را مجاز نمی‌داند */ }
+}
+export function initTheme() {
+  applyTheme(currentTheme());
 }

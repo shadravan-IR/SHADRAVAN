@@ -1,11 +1,12 @@
-// شادروان - صفحه اختصاصی هر متوفی
+// آخرت - صفحه اختصاصی هر متوفی
 // نام پدر هرگز در این صفحه واکشی یا نمایش داده نمی‌شود.
 
 import { requireDb, formatJalali, faNum } from './supabase.js';
 import { $, $$, esc, ICON, setView, loader, memorialUrl, copyText, toast } from './ui.js';
 import { contribute, ACTIVITY_LABELS, PRAYER_LABELS } from './contributions.js';
+import { renderBurial, surahPanelShell, paintSurahs, moderationPanel, bindModeration } from './extras.js';
 
-const PUBLIC_MEMORIAL_COLS = 'id,slug,first_name,last_name,gender,birth_date,death_date,image_url,memorial_text,salavat_count,fatiha_count,province_name,city_name';
+const PUBLIC_MEMORIAL_COLS = 'id,slug,first_name,last_name,gender,birth_date,death_date,image_url,memorial_text,salavat_count,fatiha_count,province_name,city_name,category,burial_section,burial_row,burial_grave';
 
 export async function renderMemorial(slug) {
   setView(loader());
@@ -64,7 +65,13 @@ export async function renderMemorial(slug) {
           </div>
         </div>
 
+        ${renderBurial(m)}
+
         <div class="glass act-panel" id="activities">${loader()}</div>
+
+        ${surahPanelShell()}
+
+        ${moderationPanel()}
 
         <div class="glass act-panel">
           <h2 class="section-title" style="font-size:1rem;margin-bottom:.8rem">اشتراک‌گذاری یادبود</h2>
@@ -77,17 +84,19 @@ export async function renderMemorial(slug) {
     </section>`);
 
   bindMemorialEvents(m);
+  bindModeration(m);
   await paintActivities(m.id);
+  await paintSurahs(m);
 }
 
 function bindMemorialEvents(m) {
   const url = memorialUrl(m.slug);
-  const title = `یادبود ${m.first_name} ${m.last_name} - شادروان`;
+  const title = `یادبود ${m.first_name} ${m.last_name} - آخرت`;
 
   $('#copyBtn').addEventListener('click', () => copyText(url));
   $('#shareBtn').addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title, text: 'یادبود در شادروان', url }); return; }
+      try { await navigator.share({ title, text: 'یادبود در آخرت', url }); return; }
       catch { /* کاربر اشتراک‌گذاری را لغو کرده */ }
     }
     copyText(url);
