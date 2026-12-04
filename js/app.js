@@ -1,6 +1,6 @@
 // آخرت - مسیریاب و صفحات عمومی
 
-import { supabase, requireDb, dbErrorMessage, isConfigured, formatJalali } from './supabase.js';
+import { supabase, requireDb, dbErrorMessage, isConfigured, formatJalali, faNum } from './supabase.js';
 import { upcomingAnniversaries, todayTehran } from './jalali.js';
 import { initTheme, toggleTheme } from './ui.js';
 import { renderRules } from './extras.js';
@@ -111,54 +111,42 @@ if (supabase) {
 }
 
 // ---------- صفحه اصلی ----------
-const QUICK = [
-  ['#/register', 'ثبت یادبود', ICON.pen],
-  ['#/anniversaries', 'سالگرد درگذشتگان', ICON.calendar],
-  ['#/search', 'جستجوی متوفیان', ICON.search],
-  ['#/support', 'حمایت مالی', ICON.heart],
-];
 
-// کاشی‌های موبایل به ترتیب تصویر مرجع
-const MOBILE_TILES = [
+// شش بخش اصلی صفحه‌ی نخست (دو ردیف سه‌تایی، اندازه و فاصله‌ی یکسان)
+const SIX_ITEMS = [
   ['#/register', 'ثبت یادبود متوفی', ICON.pen],
   ['#/support', 'حمایت مالی', ICON.heart],
-  ['#/search', 'جستجوی متوفیان', ICON.search],
   ['#/anniversaries', 'سالگرد درگذشتگان', ICON.calendar],
+  ['#/search?cat=artists', 'یادبود هنرمندان', ICON.palette],
+  ['#/search?cat=athletes', 'یادبود ورزشکاران', ICON.trophy],
+  ['#/search?cat=martyrs', 'یادبود شهدا', ICON.flag],
 ];
 
 // نوار «روحشان شاد…» و نوار گل: طبق درخواست قبلی شما فعلاً نمایش داده نمی‌شود.
 // برای فعال‌سازی مقدار را true کنید.
 const SHOW_TRIBUTE_BANNER = false;
 
-const DEFAULT_CATS = [
-  { key: 'general', label: 'یادبود عمومی' },
-  { key: 'artists', label: 'یادبود هنرمندان' },
-  { key: 'athletes', label: 'یادبود ورزشکاران' },
-  { key: 'martyrs', label: 'یادبود شهدا' },
-  { key: 'other', label: 'سایر یادبودها' },
-];
-const CAT_ICONS = { general: ICON.candle, artists: ICON.palette, athletes: ICON.trophy, martyrs: ICON.flag, other: ICON.spark, all: ICON.grid };
+// شش کاشی + سه جعبه‌ی آمار (مقادیر از دیتابیس؛ هیچ عددی ثابت نیست)
+function sixGrid() {
+  return `<nav class="six-grid" aria-label="بخش‌های اصلی">${SIX_ITEMS.map(([href, label, icon]) =>
+    `<a class="six-tile" href="${href}"><span class="six-ico" aria-hidden="true">${icon}</span><span class="six-label">${label}</span></a>`).join('')}</nav>`;
+}
 
-// شش کاشی دسته‌بندی: کاشی «یادبودهای موجود» دومین کاشی است و همه یادبودها را نشان می‌دهد
-function categoryTiles(rows) {
-  const list = rows.length ? rows : DEFAULT_CATS;
-  const tiles = [list[0], { key: 'all', label: 'یادبودهای موجود' }, ...list.slice(1)].filter(Boolean).slice(0, 6);
-  return tiles.map(t => {
-    const href = t.key === 'all' ? '#/search' : `#/search?cat=${encodeURIComponent(t.key)}`;
-    return `<a class="cat-tile" href="${href}"><span class="cat-ico" aria-hidden="true">${CAT_ICONS[t.key] || ICON.spark}</span><span>${esc(t.label)}</span></a>`;
-  }).join('');
+function statsBoxes() {
+  const box = (key, label) => `<div class="stat-box"><strong data-stat="${key}" aria-live="polite">—</strong><span>${label}</span></div>`;
+  return `<section class="stat-grid" aria-label="آمار یادبودها">${box('total', 'کل یادبودها')}${box('female', 'یادبود بانوان')}${box('male', 'یادبود آقایان')}</section>`;
 }
 
 async function renderHome() {
   setView(loader());
   const db = requireDb();
-  const [latestRes, popularRes, annRes, upRes, geo, catRes] = await Promise.all([
+  const [latestRes, popularRes, annRes, upRes, geo, statsRes] = await Promise.all([
     db.from('deceased_public').select(PUBLIC_COLS).order('created_at', { ascending: false }).limit(6),
     db.from('deceased_public').select(PUBLIC_COLS).order('salavat_count', { ascending: false }).limit(6),
     db.rpc('get_anniversaries'),
     db.from('deceased_public').select('id,slug,first_name,last_name,gender,birth_date,death_date,image_url').limit(500),
     loadGeo(),
-    db.from('app_categories').select('key,label').eq('active', true).order('sort'),
+    db.rpc('public_stats'),
   ]);
   if (latestRes.error) throw latestRes.error;
   if (popularRes.error) throw popularRes.error;
@@ -168,12 +156,19 @@ async function renderHome() {
   const anns = annRes.error ? [] : (annRes.data || []);
   const upcoming = upRes.error ? [] : upcomingAnniversaries(upRes.data || [], todayTehran(), 60).slice(0, 3);
   const latestAll = latestRes.data || [];
-  const cats = categoryTiles(catRes.error ? [] : (catRes.data || []));
   const popular = popularRes.data || [];
 
   setView(`
-    <div class="d-only">${desktopHome(anns, latestAll, popular, cats)}</div>
-    <div class="m-only">${mobileHome(latestAll.slice(0, 3), popular, upcoming, cats)}</div>`);
+    <div class="d-only">${desktopHome(anns, latestAll, popular)}</div>
+    <div class="m-only">${mobileHome(latestAll.slice(0, 3), popular, upcoming)}</div>`);
+
+  // آمار از دیتابیس (فقط یادبودهای تأییدشده)؛ در خطا خط تیره نمایش داده می‌شود
+  if (statsRes.error) console.warn('آمار:', statsRes.error);
+  const st = statsRes.error ? null : (statsRes.data || {});
+  document.querySelectorAll('[data-stat]').forEach(el => {
+    const v = st ? st[el.dataset.stat] : null;
+    el.textContent = v == null ? '—' : faNum(v);
+  });
 
   // ---- دسکتاپ (بدون تغییر) ----
   fillProvinceSelect($('#hp'), geo.provinces);
@@ -197,7 +192,7 @@ async function renderHome() {
   initCarousel();
 }
 
-function desktopHome(anns, latest, popular, cats) {
+function desktopHome(anns, latest, popular) {
   return `
     <section class="hero" aria-labelledby="heroTitle">
       <div class="hero-inner">
@@ -215,12 +210,8 @@ function desktopHome(anns, latest, popular, cats) {
       </div>
     </section>
 
-    <nav class="quick-grid" aria-label="دسترسی سریع">
-      ${QUICK.map(([href, label, icon]) => `
-        <a class="quick-tile" href="${href}"><span class="ico">${icon}</span>${label}</a>`).join('')}
-    </nav>
-
-    <section class="cat-wrap" aria-label="دسته‌بندی‌ها"><div class="cat-grid">${cats}</div></section>
+    ${sixGrid()}
+    ${statsBoxes()}
 
     <div class="home-cols">
       <section class="glass panel" aria-labelledby="annTitle">
@@ -255,7 +246,7 @@ function desktopHome(anns, latest, popular, cats) {
     </section>`;
 }
 
-function mobileHome(latest, popular, upcoming, cats) {
+function mobileHome(latest, popular, upcoming) {
   return `
     <section class="m-hero" aria-labelledby="mHeroTitle">
       <h1 id="mHeroTitle">آخرت</h1>
@@ -268,11 +259,8 @@ function mobileHome(latest, popular, upcoming, cats) {
       <button type="submit" aria-label="جستجو">${ICON.search}</button>
     </form>
 
-    <nav class="m-quick" aria-label="دسترسی سریع">
-      ${MOBILE_TILES.map(([href, label, icon]) => `<a class="m-tile" href="${href}">${icon}<span>${label}</span></a>`).join('')}
-    </nav>
-
-    <section class="cat-wrap" aria-label="دسته‌بندی‌ها"><div class="cat-grid">${cats}</div></section>
+    ${sixGrid()}
+    ${statsBoxes()}
 
     <section class="m-card" aria-labelledby="mAnnTitle">
       <div class="m-card-head">

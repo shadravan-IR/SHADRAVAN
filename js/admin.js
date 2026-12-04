@@ -102,8 +102,27 @@ const TABS = [
   ['logs', 'گزارش اقدامات'],
 ];
 
+let adminCounts = {};
+const badgeFor = k => {
+  const n = { pending: adminCounts.pending, reports: adminCounts.reports, deletions: adminCounts.deletions }[k];
+  return n ? ` <span class="new-badge" aria-label="${faNum(n)} مورد جدید">${faNum(n)}</span>` : '';
+};
+
+// فیلتر زنده‌ی جدول با متن جستجو (بدون رفت‌وبرگشت به سرور)
+function liveFilter(body, inputId) {
+  const inp = body.querySelector(`#${inputId}`);
+  inp?.addEventListener('input', () => {
+    const q = inp.value.trim();
+    body.querySelectorAll('.tbl tbody tr').forEach(tr => { tr.hidden = !!q && !tr.textContent.includes(q); });
+  });
+}
+
 async function renderDashboard(session) {
   const tab = sessionStorage.getItem('shadvan_admin_tab') || 'pending';
+  try {
+    const { data } = await requireDb().rpc('admin_counts');
+    adminCounts = data || {};
+  } catch (_) { adminCounts = {}; }
   setView(`
     <section class="admin-wrap">
       <div class="glass form-wrap" style="max-width:none">
@@ -112,7 +131,7 @@ async function renderDashboard(session) {
           <button class="btn btn-small" id="logoutBtn">خروج</button>
         </div>
         <div class="tabs" style="margin-top:1rem">
-          ${TABS.map(([k, label]) => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${label}</button>`).join('')}
+          ${TABS.map(([k, label]) => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${label}${badgeFor(k)}</button>`).join('')}
         </div>
         <div id="adminBody">${loader()}</div>
       </div>
@@ -173,7 +192,7 @@ async function tabMemorials(body, filter) {
       `<span class="pill">${n} <button class="surah-x" type="button" data-rm-surah="${m.id}|${n}" aria-label="حذف سوره ${n}">×</button></span>`).join(' ');
     return `
       <tr>
-        <td>${esc(m.first_name)} ${esc(m.last_name)}<br/><a class="hint" href="#/memorial/${encodeURIComponent(m.slug)}">لینک یادبود</a></td>
+        <td>${esc(m.first_name)} ${esc(m.last_name)}${m.status === 'pending' ? ' <span class="new-badge">جدید</span>' : ''}<br/><a class="hint" href="#/memorial/${encodeURIComponent(m.slug)}">لینک یادبود</a></td>
         <td>${esc(m.father_name)}</td>
         <td dir="ltr">${esc(m.submitter_phone || '—')}</td>
         <td>${formatJalali(m.birth_date)}</td>
@@ -188,6 +207,7 @@ async function tabMemorials(body, filter) {
         <td style="white-space:normal">
           ${m.status !== 'approved' ? `<button class="btn btn-small" data-set="${m.id}" data-status="approved">تأیید</button>` : ''}
           ${m.status !== 'rejected' ? `<button class="btn btn-small" data-set="${m.id}" data-status="rejected">رد</button>` : ''}
+          <button class="btn btn-small" data-edit-toggle="${m.id}">ویرایش</button>
           <button class="btn btn-small" data-bur-toggle="${m.id}">محل دفن</button>
           <button class="btn btn-small" data-del="${m.id}">حذف</button>
         </td>
@@ -199,6 +219,30 @@ async function tabMemorials(body, filter) {
             <input class="input" data-br="${m.id}" value="${esc(m.burial_row || '')}" placeholder="ردیف" maxlength="20" aria-label="ردیف" />
             <input class="input" data-bg="${m.id}" value="${esc(m.burial_grave || '')}" placeholder="شماره قبر" maxlength="20" aria-label="شماره قبر" />
             <button class="btn btn-small" type="button" data-bur-save="${m.id}">ذخیره محل دفن</button>
+          </div>
+        </td>
+      </tr>
+      <tr data-esub="${m.id}" hidden>
+        <td colspan="13">
+          <div class="form-grid admin-edit">
+            <div class="field"><label for="e_fn_${m.id}">نام</label><input class="input" id="e_fn_${m.id}" data-e="fn-${m.id}" value="${esc(m.first_name || '')}" maxlength="100" /></div>
+            <div class="field"><label for="e_ln_${m.id}">نام خانوادگی</label><input class="input" id="e_ln_${m.id}" data-e="ln-${m.id}" value="${esc(m.last_name || '')}" maxlength="100" /></div>
+            <div class="field"><label for="e_gn_${m.id}">جنسیت</label>
+              <select class="select" id="e_gn_${m.id}" data-e="gn-${m.id}">
+                <option value="male" ${m.gender === 'male' ? 'selected' : ''}>آقا</option>
+                <option value="female" ${m.gender === 'female' ? 'selected' : ''}>خانم</option>
+              </select></div>
+            <div class="field"><label for="e_st_${m.id}">وضعیت</label>
+              <select class="select" id="e_st_${m.id}" data-e="st-${m.id}">
+                <option value="pending" ${m.status === 'pending' ? 'selected' : ''}>در انتظار</option>
+                <option value="approved" ${m.status === 'approved' ? 'selected' : ''}>تأییدشده</option>
+                <option value="rejected" ${m.status === 'rejected' ? 'selected' : ''}>ردشده</option>
+              </select></div>
+            <div class="field"><label for="e_cat_${m.id}">دسته‌بندی</label>
+              <select class="select" id="e_cat_${m.id}" data-e="cat-${m.id}">${catOpts}</select></div>
+            ${'memorial_text' in m ? `<div class="field full"><label for="e_txt_${m.id}">متن یادبود</label>
+              <textarea class="input" id="e_txt_${m.id}" data-e="txt-${m.id}" maxlength="2000">${esc(m.memorial_text || '')}</textarea></div>` : ''}
+            <div class="form-actions"><button class="btn btn-small" type="button" data-edit-save="${m.id}">ذخیره ویرایش</button></div>
           </div>
         </td>
       </tr>`;
@@ -230,7 +274,32 @@ async function tabMemorials(body, filter) {
   };
   const reload = () => tabMemorials(body, filter);
 
+  const bindEdit = () => {
+    body.querySelectorAll('[data-edit-toggle]').forEach(b => b.addEventListener('click', () => {
+      const row = body.querySelector(`[data-esub="${b.dataset.editToggle}"]`);
+      if (row) row.hidden = !row.hidden;
+    }));
+    body.querySelectorAll('[data-edit-save]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.editSave;
+      const v = key => body.querySelector(`[data-e="${key}-${id}"]`)?.value ?? '';
+      const m = data.find(x => x.id === id) || {};
+      const payload = {
+        first_name: v('fn').trim(), last_name: v('ln').trim(),
+        gender: v('gn'), status: v('st'), category: v('cat'),
+      };
+      if ('memorial_text' in m) payload.memorial_text = v('txt').trim();
+      if (!payload.first_name || !payload.last_name) return toast('نام و نام خانوادگی الزامی است.', 'error');
+      b.disabled = true;
+      const { error: e } = await requireDb().rpc('admin_update_deceased', { p_id: id, p: payload });
+      b.disabled = false;
+      if (e) return toast(dbErrorMessage(e), 'error');
+      toast('یادبود ویرایش شد.');
+      reload();
+    }));
+  };
+
   const bindRows = () => {
+    bindEdit();
     body.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', async () => {
       const { error: e } = await requireDb().rpc('admin_set_status', { p_id: b.dataset.set, p_status: b.dataset.status });
       if (e) return toast(dbErrorMessage(e), 'error');
@@ -288,6 +357,7 @@ async function tabReports(body) {
   const st = { pending: 'در انتظار', resolved: 'بررسی شد', dismissed: 'رد شد' };
   body.innerHTML = `
     <p class="hint">${faNum(rows.length)} گزارش</p>
+    <input class="input" id="repQ" type="search" placeholder="جستجو در گزارش‌ها…" aria-label="جستجو در گزارش‌ها" style="max-width:300px;margin-bottom:.8rem" />
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>یادبود</th><th>علت</th><th>توضیح</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr></thead>
       <tbody>${rows.length ? rows.map(r => `
@@ -299,7 +369,8 @@ async function tabReports(body) {
           <td>${formatJalali(r.created_at)}</td>
           <td>${r.status === 'pending'
             ? `<button class="btn btn-small" data-rep="${r.id}" data-st="resolved">بررسی شد</button>
-               <button class="btn btn-small" data-rep="${r.id}" data-st="dismissed">رد گزارش</button>` : '—'}</td>
+               <button class="btn btn-small" data-rep="${r.id}" data-st="dismissed">رد گزارش</button>
+               <button class="btn btn-small" data-hide="${r.id}">پنهان‌سازی یادبود</button>` : '—'}</td>
         </tr>`).join('') : '<tr><td colspan="6" class="hint">گزارشی ثبت نشده است.</td></tr>'}</tbody>
     </table></div>`;
   body.querySelectorAll('[data-rep]').forEach(b => b.addEventListener('click', async () => {
@@ -308,6 +379,14 @@ async function tabReports(body) {
     toast('ثبت شد.');
     tabReports(body);
   }));
+  body.querySelectorAll('[data-hide]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('یادبود از سایت پنهان شود؟ (از تب «همه یادبودها» قابل بازگردانی است)')) return;
+    const { error: e } = await requireDb().rpc('admin_hide_reported', { p_id: Number(b.dataset.hide) });
+    if (e) return toast(dbErrorMessage(e), 'error');
+    toast('یادبود پنهان شد.');
+    tabReports(body);
+  }));
+  liveFilter(body, 'repQ');
 }
 
 // ---------- درخواست‌های حذف ----------
@@ -318,6 +397,7 @@ async function tabDeletions(body) {
   const st = { pending: 'در انتظار', approved: 'حذف شد', rejected: 'رد شد' };
   body.innerHTML = `
     <p class="hint">${faNum(rows.length)} درخواست. حذف فقط با تأیید شما انجام می‌شود.</p>
+    <input class="input" id="delQ" type="search" placeholder="جستجو در درخواست‌ها…" aria-label="جستجو در درخواست‌ها" style="max-width:300px;margin-bottom:.8rem" />
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>یادبود</th><th>تلفن درخواست‌دهنده</th><th>توضیح</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr></thead>
       <tbody>${rows.length ? rows.map(r => `
@@ -340,6 +420,7 @@ async function tabDeletions(body) {
     toast(approve ? 'یادبود حذف شد.' : 'درخواست رد شد.');
     tabDeletions(body);
   }));
+  liveFilter(body, 'delQ');
 }
 
 // ---------- دسته‌بندی‌ها (برچسب، ترتیب، نمایش) ----------
@@ -384,6 +465,7 @@ async function tabLogs(body) {
   };
   body.innerHTML = `
     <p class="hint">${faNum(rows.length)} رویداد (آخرین ۲۰۰ مورد)</p>
+    <input class="input" id="logQ" type="search" placeholder="جستجو در گزارش اقدامات…" aria-label="جستجو در گزارش اقدامات" style="max-width:300px;margin-bottom:.8rem" />
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>زمان</th><th>اقدام</th><th>هدف</th><th>جزئیات</th></tr></thead>
       <tbody>${rows.length ? rows.map(r => `
@@ -394,6 +476,7 @@ async function tabLogs(body) {
           <td dir="ltr" style="white-space:normal">${esc(r.details ? JSON.stringify(r.details) : '—')}</td>
         </tr>`).join('') : '<tr><td colspan="4" class="hint">رویدادی ثبت نشده است.</td></tr>'}</tbody>
     </table></div>`;
+  liveFilter(body, 'logQ');
 }
 
 function statusLabel(s) {

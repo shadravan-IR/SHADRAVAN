@@ -83,26 +83,28 @@ function placeOf(m) {
 
 // کارت یادبود: کل کارت لینک است (بدون دکمه جداگانه). نام پدر هرگز اینجا نیست.
 export function memorialCard(m, { annotated = false } = {}) {
+  const name = esc(fullName(m));
   const photo = m.image_url
-    ? `<img class="card-photo" src="${esc(m.image_url)}" alt="${fullName(m)}" loading="lazy" decoding="async" />`
-    : `<div class="card-photo" aria-hidden="true">${ICON.person}</div>`;
+    ? `<img class="mc-photo" src="${esc(m.image_url)}" alt="${name}" loading="lazy" decoding="async" />`
+    : `<div class="mc-photo mc-photo-empty" aria-hidden="true">${ICON.person}</div>`;
   return `
-    <a class="glass memorial-card" href="#/memorial/${encodeURIComponent(m.slug)}" aria-label="مشاهده یادبود ${fullName(m)}">
+    <a class="glass memorial-card mcard" href="#/memorial/${encodeURIComponent(m.slug)}" aria-label="مشاهده یادبود ${name}">
       ${annotated ? '<span class="badge-ann">سالگرد</span>' : ''}
-      ${photo}
-      <div class="card-body">
-        <h3 class="card-name">${honorSpan(m)}${fullName(m)}</h3>
-        <div class="card-dates">
-          <span>تولد: ${formatJalali(m.birth_date)}</span>
-          <span>وفات: ${formatJalali(m.death_date)}</span>
-        </div>
-        <div class="card-place">${placeOf(m)}</div>
-        <div class="counters">
-          <span class="pill">صلوات: ${faNum(m.salavat_count)}</span>
-          <span class="pill">فاتحه: ${faNum(m.fatiha_count)}</span>
+      <div class="mc-top">
+        ${photo}
+        <div class="mc-info">
+          <h3 class="card-name">${honorSpan(m)}${name}</h3>
+          <div class="card-dates">
+            <span>تولد: ${formatJalali(m.birth_date)}</span>
+            <span>وفات: ${formatJalali(m.death_date)}</span>
+          </div>
+          <div class="card-place">${placeOf(m)}</div>
         </div>
       </div>
-      <span class="card-arrow" aria-hidden="true">${ICON.chevron}</span>
+      <div class="mc-counts">
+        <span class="pill">صلوات: ${faNum(m.salavat_count)}</span>
+        <span class="pill">فاتحه: ${faNum(m.fatiha_count)}</span>
+      </div>
     </a>`;
 }
 
